@@ -239,3 +239,32 @@ dialog.stacked { z-index: 2; }
   flex: none; }
 .preview-problem:empty { display: none; }
 .preview-stage:has(> .panel-empty) + .preview-problem:not(:empty) { color: var(--red); }
+
+/* Atlas: files by folder lane over time, replayed with the slider */
+.atlas-svg { width: 100%; height: auto; display: block; }
+.atlas-lane { stroke: var(--hair); stroke-dasharray: 3 4; }
+.atlas-lane-label { font-size: 10px; fill: var(--faint); }
+.atlas-edge { fill: none; stroke: var(--muted); opacity: .3; }
+.atlas-edge.active { stroke: var(--muted); opacity: .9; }
+.atlas-edge.before { opacity: .05; }
+.atlas-node { cursor: pointer; }
+.atlas-node circle { fill: var(--fill-strong); stroke: var(--muted); stroke-width: 1; }
+.atlas-node.active circle { fill: var(--ink); animation: atlas-pulse 1.2s ease-in-out infinite; }
+.atlas-node.before { opacity: .1; }
+.atlas-node text { pointer-events: none; }
+.atlas-label { font-size: 10px; fill: var(--soft); }
+.atlas-node:focus { outline: none; }
+.atlas-node:focus-visible circle { stroke: var(--ink); stroke-width: 2; }
+.atlas-cursor { stroke: var(--ink); stroke-width: 1; opacity: .45; }
+@keyframes atlas-pulse { 50% { opacity: .55; } }
+@media (prefers-reduced-motion: reduce) { .atlas-node.active circle { animation: none; } }
+.atlas-controls { display: flex; align-items: center; gap: 8px; }
+.atlas-range { flex: 1; min-width: 80px; accent-color: var(--ink); }
+.atlas-readout { font-size: 12px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.atlas-axis { display: flex; justify-content: space-between; font-size: 11px; color: var(--faint); margin-top: -6px; }
+.atlas-list { display: flex; flex-direction: column; gap: 2px; }
+.atlas-row.btn { display: flex; justify-content: space-between; gap: 8px; width: 100%; text-align: left;
+  border: 0; background: none; padding: 4px 6px; border-radius: 6px; color: var(--soft); font-size: 12.5px; }
+.atlas-row.btn:hover { background: var(--hover); }
+.atlas-path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.atlas-count { color: var(--faint); flex: none; font-variant-numeric: tabular-nums; }

@@ -55,6 +55,52 @@ def test_workbench_panels_file_csv_git_and_safe_review(client, chrome_page):
     assert not chrome_page.exceptions
 
 
+def test_atlas_replays_file_activity_over_time(client, chrome_page):
+    sid = create(client)
+    start(chrome_page, client, sid)
+    chrome_page.eval("freehandPanels.openPanel('atlas')")
+    chrome_page.wait_for("Boolean(document.querySelector('.atlas-svg')) === false "
+                         "&& Boolean(document.querySelector('.panel-empty'))")
+    agent = client.hub.controller(sid).agent
+    agent.journal("user", text="first change", ts=1732500000.0)
+    agent.journal("changes", ts=1732500000.0, files=[{"status": "M", "path": "src/a.py"},
+                                                      {"status": "M", "path": "src/b.py"}])
+    agent.journal("turn_end", status="done", summary="", ts=1732500002.0)
+    agent.journal("user", text="second change", ts=1732503600.0)
+    agent.journal("changes", ts=1732503600.0, files=[{"status": "M", "path": "src/b.py"},
+                                                      {"status": "A", "path": "docs/c.md"}])
+    agent.journal("turn_end", status="done", summary="", ts=1732503602.0)
+    # the pure builder: patch headers count as touches, and files changed in one turn are linked
+    data = chrome_page.eval("freehandWorkbench.atlasData(["
+                            "{type:'user', n:0, at:100, text:'x'}, "
+                            "{type:'tool', name:'apply_patch', at:110, "
+                            " args:{patch:'*** Update File: src/z.py'}}, "
+                            "{type:'changes', files:[{status:'M', path:'src/a.py'}, {status:'M', path:'src/z.py'}]}, "
+                            "{type:'user', n:1, at:200, text:'y'}, "
+                            "{type:'changes', files:[{status:'M', path:'src/a.py'}]}])")
+    assert {n["path"]: n["count"] for n in data["nodes"]} == {"src/a.py": 2, "src/z.py": 2}
+    assert data["touches"] == 4 and data["start"] == 110 and data["end"] == 200
+    assert [(e["a"], e["b"], e["weight"]) for e in data["edges"]] == [("src/a.py", "src/z.py", 1)]
+    chrome_page.eval("freehandWorkbench.open('atlas')")
+    chrome_page.wait_for("document.querySelectorAll('.atlas-node').length === 3")
+    assert chrome_page.eval("document.querySelector('.drawer-tabs button.on').textContent") == "Atlas"
+    assert chrome_page.eval("[...document.querySelectorAll('.atlas-node')].map((g) => g.dataset.path).sort()") \
+        == ["docs/c.md", "src/a.py", "src/b.py"]
+    assert chrome_page.eval("document.querySelectorAll('.atlas-edge').length") == 2
+    assert "3 of 3 files" in chrome_page.eval("document.querySelector('.atlas-readout').textContent")
+    # the slider rewinds time: the second turn's new file is not there yet, the shared one is
+    chrome_page.eval("(() => { const r = document.querySelector('.atlas-range'); r.value = '0'; "
+                     "r.dispatchEvent(new Event('input')); })()")
+    chrome_page.wait_for("[...document.querySelectorAll('.atlas-node.before')].length === 1")
+    assert "2 of 3 files" in chrome_page.eval("document.querySelector('.atlas-readout').textContent")
+    # play runs the hour back to the full graph
+    chrome_page.eval("document.querySelector('.atlas-controls button').click()")
+    chrome_page.wait_for("document.querySelector('.atlas-readout').textContent.includes('3 of 3 files')")
+    assert not chrome_page.eval("document.querySelectorAll('.atlas-node.before').length")
+    assert client.hub.controller(sid).agent.meta["model_calls"] == 0
+    assert not chrome_page.exceptions
+
+
 def test_port_change_restores_text_attachments_preferences_and_session(client, chrome_page, tmp_path):
     sid = create(client, True)
     start(chrome_page, client, sid)
@@ -188,7 +234,7 @@ def test_overview_commits_shows_the_branch_and_settings_is_one_window(client, ch
     # the side panel's tabs
     chrome_page.eval("freehandPanels.openPanel('git')")
     chrome_page.wait_for("[...document.querySelectorAll('.drawer-tabs button')].map((b) => b.textContent).join() "
-                         "=== 'Changes,Files,Git,Preview'")
+                         "=== 'Changes,Files,Git,Preview,Atlas'")
     # the workbench's pages are in the settings window, and a question it asks opens over it
     chrome_page.eval("void openSettings('trash')")
     chrome_page.wait_for("Boolean(document.querySelector('dialog.settings .workbench[data-section=trash]'))")
