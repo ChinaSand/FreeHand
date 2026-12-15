@@ -972,9 +972,12 @@ class Handler(BaseHTTPRequestHandler):
                 elif b"</html>" in data:
                     data = data.replace(b"</html>", b'<script src="/api/dev/reload.js"></script>\n</html>', 1)
                 served = True
-            elif url.path.startswith("/") and "/" not in url.path[1:] and url.path[1:] != "index.html":
+            elif url.path.startswith("/") and "/" not in url.path[1:]:
+                name = urllib.parse.unquote(url.path[1:])
+                # one decoded name drives both checks: /%69ndex.html must not slip past the exclusion production
+                # applies (index.html is only ever served as /, themed, with the token check above)
                 try:
-                    got = dev_static(urllib.parse.unquote(url.path[1:]))
+                    got = dev_static(name) if name != "index.html" else None
                 except OSError as exc:
                     print(f"freehand web (dev): {exc}", file=sys.stderr, flush=True)
                     self.json(unexpected(exc), 500)

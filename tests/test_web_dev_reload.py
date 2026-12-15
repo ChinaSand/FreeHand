@@ -163,8 +163,12 @@ def test_dev_static_files_need_no_token_like_production(dev_web, dev_server):
 
 
 def test_dev_index_html_is_not_a_route_like_production(dev_web, dev_server):
-    assert dev_server.get("/index.html", token=False)[0] == 403
-    assert dev_server.get("/index.html")[0] == 404
+    index = (dev_web / "index.html").read_bytes()
+    for path in ("/index.html", "/%69ndex.html", "/index%2ehtml"):
+        status, _, body = dev_server.get(path, token=False)
+        assert status == 403 and index[:200] not in body
+        status, _, body = dev_server.get(path)
+        assert status == 404 and index[:200] not in body
 
 
 def test_dev_reload_script_loads_without_a_token_but_polling_needs_one(dev_web, dev_server):
