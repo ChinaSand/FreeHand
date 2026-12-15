@@ -2,7 +2,8 @@
 "use strict";
 (() => {
   const sections = [["files", "Files", "文件"], ["git", "Git", "Git"], ["terminal", "Terminal", "终端"],
-    ["preview", "Web preview", "网页预览"], ["tasks", "Activity", "活动"], ["workspaces", "Workspaces", "工作空间"],
+    ["preview", "Web preview", "网页预览"], ["atlas", "Atlas", "时空图谱"], ["tasks", "Activity", "活动"],
+    ["workspaces", "Workspaces", "工作空间"],
     ["usage", "Usage", "用量"], ["trash", "Trash", "废纸篓"],
     ["skills", "Skills", "技能管理"], ["appearance", "Appearance", "外观"],
     ["health", "About", "关于"], ["compaction", "Context", "上下文"], ["shortcuts", "Shortcuts", "快捷键"]];
@@ -11,7 +12,8 @@
   const tr = (en, zh) => document.documentElement.lang === "zh-CN" ? zh || en : en;
   const label = (key) => { const s = sections.find((s) => s[0] === key); return tr(s[1], s[2]); };
   const defaultKeys = { new: "Mod+N", switcher: "Mod+K", settings: "Mod+,", sidebar: "Mod+B",
-    files: "Alt+1", git: "Alt+2", terminal: "Mod+J", tasks: "Alt+4", health: "Alt+5", panel: "Mod+Alt+B" };
+    files: "Alt+1", git: "Alt+2", atlas: "Alt+3", terminal: "Mod+J", tasks: "Alt+4", health: "Alt+5",
+    panel: "Mod+Alt+B" };
   let recordingKey = false;
   const syncKeys = () => {
     const keys = { ...defaultKeys, ...recall("freehand.keybindings", {}) };
@@ -253,7 +255,7 @@
     body.dataset.section = key;
     openDrawer("workbench", label(key), [iconButton("refresh", tr("Refresh", "刷新"), () => open(key), "refresh")],
       [body]);
-    if (["files", "git", "preview"].includes(key) && !sid) { explainFolder(body); return; }
+    if (["files", "git", "preview", "atlas"].includes(key) && !sid) { explainFolder(body); return; }
     body.append(text(tr("Loading…", "加载中…")));
     try {
       await panels[key](body, sid);
@@ -492,6 +494,62 @@
     figure.append(paint, middle);
     box.append(figure, legend);
     return box;
+  }
+  // The atlas's data, from the history the session endpoint already returns: every file a turn changed,
+  // patched or viewed, when it happened, and which files a turn touched together. No new endpoint: the
+  // per-turn "changes" records are the backbone, apply_patch headers fill in turns with no checkpoint.
+  function atlasData(events) {
+    const patchPaths = (patch) => [...String(patch || "").matchAll(/^\*\*\* (?:Update|Add|Delete) File:\s*(.+?)\s*$/gm)]
+      .map((m) => m[1]);
+    const touches = [];
+    let turn = -1, seenAt = 0;
+    for (const ev of events || []) {
+      if (ev.type === "user" && !ev.queued) turn++;
+      const at = Number(ev.at) || 0;
+      if (at) seenAt = at;
+      let paths = [];
+      if (ev.type === "changes") paths = (ev.files || []).map((f) => f?.path);
+      else if (ev.type === "tool" && ev.name === "apply_patch") paths = patchPaths(ev.args?.patch);
+      else if (ev.type === "tool" && ev.name === "view_image") paths = [ev.args?.path];
+      for (const path of paths) if (path) touches.push({ path: String(path).replace(/^\.\//, ""),
+        at: at || seenAt, turn: Math.max(turn, 0) });
+    }
+    // A "changes" record carries no time of its own: it takes the last moment seen, else the first one there is.
+    const firstAt = touches.find((t) => t.at)?.at || 0;
+    for (const t of touches) if (!t.at) t.at = firstAt;
+    const byPath = new Map(), turnAt = new Map();
+    for (const t of touches) {
+      let node = byPath.get(t.path);
+      if (!node) { const cut = t.path.lastIndexOf("/");
+        node = { path: t.path, dir: cut >= 0 ? t.path.slice(0, cut) : ".",
+          name: cut >= 0 ? t.path.slice(cut + 1) : t.path, times: [], turns: new Set() };
+        byPath.set(t.path, node); }
+      node.times.push(t.at); node.turns.add(t.turn);
+      turnAt.set(t.turn, Math.max(turnAt.get(t.turn) || 0, t.at));
+    }
+    const nodes = [...byPath.values()].map((n) => ({ ...n, turns: [...n.turns].sort((a, b) => a - b),
+      first: Math.min(...n.times), last: Math.max(...n.times), count: n.times.length }))
+      .sort((a, b) => a.first - b.first || a.path.localeCompare(b.path));
+    const byTurn = new Map();
+    for (const t of touches) { if (!byTurn.has(t.turn)) byTurn.set(t.turn, new Set()); byTurn.get(t.turn).add(t.path); }
+    const links = new Map();
+    for (const [at, paths] of [...byTurn.entries()].sort((a, b) => a[0] - b[0])) {
+      const ordered = [...paths].sort(), pairs = [];
+      // ponytail: a crowd in one turn links as a chain, not a thicket; small turns get every pair.
+      if (ordered.length > 1 && ordered.length <= 12)
+        for (let i = 0; i < ordered.length; i++)
+          for (let j = i + 1; j < ordered.length; j++) pairs.push([ordered[i], ordered[j]]);
+      else for (let i = 1; i < ordered.length; i++) pairs.push([ordered[i - 1], ordered[i]]);
+      for (const [a, b] of pairs) { const key = a + "\0" + b;
+        let link = links.get(key);
+        if (!link) { link = { a, b, weight: 0, times: [] }; links.set(key, link); }
+        link.weight++; link.times.push(turnAt.get(at) || 0); }
+    }
+    const edges = [...links.values()].sort((a, b) => b.weight - a.weight
+      || a.a.localeCompare(b.a) || a.b.localeCompare(b.b));
+    return { nodes: nodes.map(({ turns, ...n }) => n), edges, touches: touches.length,
+      start: nodes.length ? Math.min(...nodes.map((n) => n.first)) : 0,
+      end: nodes.length ? Math.max(...nodes.map((n) => n.last)) : 0 };
   }
   const panels = {
     async files(body, sid) {
@@ -851,6 +909,136 @@
       fit();
       body.replaceChildren(form, stage, problem);
       if (saved[sid]) connect();
+    },
+    async atlas(body, sid) {
+      const data = await api(`/api/sessions/${encodeURIComponent(sid)}`);
+      if (!active(body)) return;
+      body.replaceChildren();
+      const { nodes, edges, start, end } = atlasData(data.history);
+      if (!nodes.length) { body.append(panelEmpty("activity", tr("No file activity yet", "还没有文件活动"),
+        tr("Files this conversation changes, patches or views appear here as they happen.",
+          "本会话改动、修补或查看过的文件会随时间出现在这里。"))); return; }
+      const span = end - start, dated = end > 0;
+      const dirs = [];
+      for (const n of nodes) if (!dirs.includes(n.dir)) dirs.push(n.dir);
+      const W = 640, H = 360, X0 = 44, X1 = 612;
+      const xOf = (t) => span ? X0 + (X1 - X0) * (t - start) / span : (X0 + X1) / 2;
+      const svgEl = (name, attrs = {}) => { const n = document.createElementNS("http://www.w3.org/2000/svg", name);
+        for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v); return n; };
+      const fig = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, class: "atlas-svg", role: "group",
+        "aria-label": tr("Files by folder over time", "按文件夹与时间的图谱") });
+      const laneY = (dir) => dirs.length === 1 ? H / 2 : 30 + (H - 66) * dirs.indexOf(dir) / (dirs.length - 1);
+      for (const dir of dirs) {
+        const line = svgEl("line", { x1: X0, x2: X1, y1: laneY(dir), y2: laneY(dir), class: "atlas-lane" });
+        const label = svgEl("text", { x: X0, y: laneY(dir) - 6, class: "atlas-lane-label" });
+        label.textContent = dir === "." ? tr("Project root", "项目根目录") : dir; fig.append(line, label); }
+      // A file sits on its folder's lane at its first touch; neighbours in a lane stagger a little so they
+      // do not land on the same point (ponytail: a fixed offset, not a layout search; upgrade if it crowds).
+      const placed = [], pos = new Map(), inLane = new Map(), labelAt = [];
+      for (const node of nodes) {
+        const seen = inLane.get(node.dir) || 0; inLane.set(node.dir, seen + 1);
+        const x = xOf(node.first), y = Math.min(H - 18, Math.max(16, laneY(node.dir) + ((seen % 5) - 2) * 6));
+        const g = svgEl("g", { class: "atlas-node", tabindex: "0", role: "button" });
+        const r = 4 + Math.min(8, Math.sqrt(node.count) * 2.4);
+        const title = svgEl("title");
+        title.textContent = `${node.path} · ${node.count}×`;
+        const circle = svgEl("circle", { cx: x, cy: y, r: r.toFixed(1) });
+        g.append(title, circle);
+        // Neighbouring labels would collide at reading size: the earlier one wins, the rest keep tooltips.
+        if (nodes.length <= 36 && !labelAt.some(([lx, ly]) => Math.abs(lx - x) < 38 && Math.abs(ly - y) < 13)) {
+          labelAt.push([x, y]);
+          const t = svgEl("text", { x: Math.min(W - 34, Math.max(34, x)), y: y + 3,
+            class: "atlas-label", "text-anchor": "middle" });
+          t.textContent = node.name; g.append(t); }
+        const named = dated ? new Date(node.first * 1000).toLocaleString(undefined,
+          { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "";
+        g.setAttribute("aria-label", `${node.path}, ${node.count} touches${named ? ", first " + named : ""}`);
+        g.dataset.path = node.path;
+        const openIt = () => previewFile(sid, node.path);
+        g.addEventListener("click", openIt);
+        g.addEventListener("keydown", (e) => {
+          if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openIt(); } });
+        fig.append(g);
+        const item = { node, el: g }; placed.push(item); pos.set(node.path, { ...item, x, y });
+      }
+      const edgeEls = edges.slice(0, 80).map((edge) => {
+        const A = pos.get(edge.a), B = pos.get(edge.b);
+        const path = svgEl("path", { d: `M ${A.x} ${A.y} Q ${(A.x + B.x) / 2} ${(A.y + B.y) / 2 - 16} ${B.x} ${B.y}`,
+          class: "atlas-edge", "stroke-width": (1 + Math.min(edge.weight, 4) * 0.5).toFixed(1) });
+        fig.prepend(path);
+        return { edge, el: path };
+      });
+      const cursorLine = svgEl("line", { y1: 8, y2: H - 8, class: "atlas-cursor" });
+      fig.append(cursorLine);
+      let cursor = end, raf = 0, lastTs = 0, playing = false;
+      const fmt = (t) => dated ? new Date(t * 1000).toLocaleString(undefined,
+        { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "";
+      const readout = el("output", "atlas-readout");
+      const range = el("input", "atlas-range");
+      range.type = "range"; range.min = "0"; range.max = "1000"; range.value = "1000";
+      range.setAttribute("aria-label", tr("Time", "时间"));
+      if (!span) range.disabled = true;
+      function draw() {
+        const winStart = cursor - Math.max(span * 0.08, 1);
+        let visible = 0, touched = 0;
+        for (const { node, el: g } of placed) {
+          const seen = node.first <= cursor;
+          if (seen) visible++;
+          touched += node.times.filter((t) => t <= cursor).length;
+          g.classList.toggle("before", !seen);
+          g.classList.toggle("active", seen && node.times.some((t) => t >= winStart && t <= cursor));
+        }
+        for (const { edge, el: p } of edgeEls) {
+          const seen = pos.get(edge.a).node.first <= cursor && pos.get(edge.b).node.first <= cursor;
+          p.classList.toggle("before", !seen);
+          p.classList.toggle("active", seen && edge.times.some((t) => t >= winStart && t <= cursor));
+        }
+        cursorLine.setAttribute("x1", xOf(cursor)); cursorLine.setAttribute("x2", xOf(cursor));
+        cursorLine.style.display = dated ? "" : "none";
+        if (span) range.value = String(Math.round((cursor - start) / span * 1000));
+        readout.textContent = [fmt(cursor),
+          tr(`${visible} of ${nodes.length} files`, `已出现 ${visible}/${nodes.length} 个文件`),
+          tr(`${touched} touches`, `${touched} 次触达`)].filter(Boolean).join(" · ");
+      }
+      function stopPlay() { playing = false; cancelAnimationFrame(raf);
+        play.textContent = tr("Play", "播放"); play.setAttribute("aria-pressed", "false"); }
+      function step(ts) {
+        if (!playing || !active(body)) { stopPlay(); return; }
+        if (lastTs) cursor += (ts - lastTs) / 1000 * (span / 6);
+        lastTs = ts;
+        if (cursor >= end) { cursor = end; draw(); stopPlay(); return; }
+        draw(); raf = requestAnimationFrame(step);
+      }
+      function togglePlay() {
+        if (playing) { stopPlay(); return; }
+        if (!span) return;
+        if (cursor >= end) cursor = start;
+        playing = true; lastTs = 0;
+        play.textContent = tr("Pause", "暂停"); play.setAttribute("aria-pressed", "true");
+        raf = requestAnimationFrame(step);
+      }
+      const play = button(tr("Play", "播放"), togglePlay);
+      play.setAttribute("aria-pressed", "false");
+      range.addEventListener("input", () => { stopPlay();
+        cursor = span ? start + span * Number(range.value) / 1000 : end; draw(); });
+      const controls = el("div", "atlas-controls");
+      controls.append(play, range, readout);
+      const axis = el("div", "atlas-axis");
+      if (dated) axis.append(el("span", "", fmt(start)), el("span", "", fmt(end)));
+      const list = el("div", "atlas-list");
+      for (const node of [...nodes].sort((a, b) => b.last - a.last).slice(0, 12)) {
+        const row = button("", () => previewFile(sid, node.path), "atlas-row");
+        row.title = node.path;
+        row.append(el("span", "atlas-path", node.path),
+          el("span", "atlas-count", tr(`${node.count} touches`, `${node.count} 次触达`)));
+        list.append(row);
+      }
+      if (nodes.length > 12) list.append(text(tr(`… and ${nodes.length - 12} more files`,
+        `…还有 ${nodes.length - 12} 个文件`)));
+      const intro = text(tr("Folder lanes over time; a line joins files touched in the same turn. "
+        + "Click a point to open it.", "文件夹泳道随时间变化；连线表示同一回合触达的文件。点击圆点打开文件。"));
+      body.append(intro, fig, controls, axis, list);
+      draw();
     },
     async tasks(body) {
       // Cards are kept by conversation and changed in place as the list is fetched again, so a clock keeps
@@ -2580,7 +2768,8 @@
         const title = { new: tr("New conversation", "新建会话"), switcher: tr("Go anywhere", "快速跳转"),
           settings: tr("Settings", "设置"), sidebar: tr("Show or hide the sidebar", "显示或隐藏侧边栏"),
           terminal: tr("Terminal", "终端"), panel: tr("Side panel", "侧边面板"), files: tr("Files", "文件"),
-          git: "Git", tasks: tr("Activity", "活动"), health: tr("About", "关于") }[id] || label(id);
+          git: "Git", atlas: tr("Atlas", "时空图谱"), tasks: tr("Activity", "活动"),
+          health: tr("About", "关于") }[id] || label(id);
         const bind = button(pretty(bindings[id] || fallback), () => {
           bind.textContent = tr("Press keys…", "请按键…");
           bind.classList.add("recording");
@@ -2719,7 +2908,7 @@
     if (adding === "advanced") modelsView.advanced = "active";     // the default connection's full editor
     else if (adding) modelsView.adding = adding;
   };
-  window.freehandWorkbench = { open, render, feedback, editor, resetModels, selected: () => selected,
+  window.freehandWorkbench = { open, render, feedback, editor, atlasData, resetModels, selected: () => selected,
     actions: () => sections.map((s) => ({
       label: label(s[0]), detail: settingsTab[s[0]] ? tr("Settings", "设置") : tr("Side panel", "侧边面板"),
       run: () => open(s[0]),

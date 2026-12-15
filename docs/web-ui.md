@@ -190,3 +190,32 @@ Screenshots are review artifacts, not automatic pixel comparisons. Geometry and 
 regressions; visual review still checks hierarchy, menu density, hover surprises, labels and empty/loading/error states.
 For UI changes, inspect the menu, Settings, preview and narrow-window images, then walk through opening a conversation,
 using workspace tools, switching panels and returning to the draft. Once an expectation is agreed, make it an assertion.
+
+## Developing the web UI (`FREEHAND_WEB_DEV`)
+
+By default `freehand web` serves the page exactly as it was when the server started: every file in
+`src/freehand/web/` is read into memory once, so an update on disk never pairs a new page with the old API.
+To iterate on the frontend without restarting:
+
+```bash
+FREEHAND_WEB_DEV=1 uv run freehand web --no-open
+```
+
+With the variable set to `1`, `true`, `yes` or `on`, static files (`.html`, `.js`, `.css`, `.svg`) are re-read from
+disk on each request, including files added after startup, and the page reloads itself when one of them changes.
+The reload poller is served as `/api/dev/reload.js` and injected into `/` in dev mode; being a script tag it
+cannot carry the token, so (like the other static files) it is gated by the Host check alone and holds no
+secret. The poll it makes, `GET /api/dev/reload`, can send the header and stays behind the usual token. `/`
+still gets the chosen theme. The variable is read once when the server process starts: it cannot flip an already
+running (background) server. Unset or false, nothing changes — no script is injected, and the reload routes
+answer 403 unauthenticated and 404 once authenticated, exactly like any unknown route.
+
+Scope: this affects only the static frontend files. Python backend changes still need a server restart (the
+next background-server start then sees a new build, as today); a running server's reported build does not change
+when web files are edited. Host, Origin and token checks are identical in both modes, and only files inside
+`src/freehand/web/` are ever served.
+
+`desktop/development.js` remains the Electron-shell equivalent: for unpackaged desktop dev runs it reads the
+same files from disk per request (its file map is built once at install, so a file added later needs an app
+restart, and it strips this poller tag if both are active). The browser path above covers `freehand web` in a
+browser; neither replaces the other. No `cli.py` startup text changes with this mode.

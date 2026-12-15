@@ -1,0 +1,13 @@
+schema: spec-driven
+
+context: |
+  Freehand repo constraints: stdlib-only Python, src/freehand/runtime/ must import on Python 3.9,
+  model-visible text (prompt.md, tool specs) does not change as part of another task, lines at most
+  120 characters, a behaviour change comes with offline tests, CHANGELOG.md is maintainer-edited at
+  release time. The web UI lives in src/freehand/web/ and is served by src/freehand/server.py.
+
+rules:
+  proposal:
+    - Always state what is out of scope
+  tasks:
+    - Break tasks into chunks of max 2 hours
