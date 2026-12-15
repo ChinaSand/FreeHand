@@ -17,6 +17,7 @@ from __future__ import annotations
 import base64
 import binascii
 import csv
+import hashlib
 import io
 import hmac
 import json
@@ -49,6 +50,66 @@ TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=u
 # was started with, so an update on disk does not pair a new page with the old API until the server restarts
 STATIC = {"/" + ("" if p.name == "index.html" else p.name): (p.read_bytes(), TYPES[p.suffix])
           for p in sorted(WEB.iterdir()) if p.suffix in TYPES}
+# dev mode only (FREEHAND_WEB_DEV): read the page's files from disk per request and let the page reload itself when
+# they change, so iterating on the web UI needs no restart. Read once at import like STATIC, so one running server
+# never mixes snapshot and disk reads; unset/false keeps the snapshot behaviour above byte-for-byte.
+DEV = (os.environ.get("FREEHAND_WEB_DEV") or "").strip().lower() in ("1", "true", "yes", "on")
+DEV_RELOAD_JS = b"""\
+(() => {
+  "use strict";
+  if (!window.freehandAuthHeaders) return;
+  let version = null;
+  const poll = async () => {
+    try {
+      const resp = await fetch("/api/dev/reload", {headers: window.freehandAuthHeaders(), cache: "no-store"});
+      if (!resp.ok) return;
+      const stamp = (await resp.json()).version;
+      if (version === null) version = stamp;
+      else if (stamp !== version) location.reload();
+    } catch { /* a failed poll just tries again next tick */ }
+  };
+  setInterval(poll, 1000);
+})();
+"""
+DEV_WEB = WEB                     # tests point dev reads at a tmp copy; production always reads WEB
+
+
+def dev_version(root: Path = None) -> str:
+    """A stamp of WEB's files (name, size, mtime): any edit, add or delete flips it. Dev reload polling only."""
+    root = DEV_WEB if root is None else root
+    h = hashlib.sha256()
+    try:
+        names = sorted(p.name for p in root.iterdir())
+    except OSError:
+        return "none"
+    for name in names:
+        try:
+            st = (root / name).stat()
+        except OSError:
+            continue
+        h.update(f"{name}:{st.st_size}:{st.st_mtime_ns}\n".encode())
+    return h.hexdigest()[:16]
+
+
+def dev_static(name: str) -> tuple[bytes, str] | None:
+    """The current bytes of one of the page's files, for dev mode; None when it must not be served.
+
+    One file name only (no separators, no `..`), a suffix from TYPES, and the resolved path must stay inside
+    WEB, so a link or a crafted path cannot read outside the page's own directory.
+    """
+    if not name or "/" in name or "\\" in name or name in (".", ".."):
+        return None
+    suffix = Path(name).suffix
+    if suffix not in TYPES:
+        return None
+    try:
+        root = DEV_WEB.resolve()
+        path = (DEV_WEB / name).resolve()
+        if path.parent != root or not path.is_file():
+            return None
+        return path.read_bytes(), TYPES[suffix]
+    except (OSError, RuntimeError, ValueError):
+        return None
 def themed(page: bytes) -> bytes:
     """The page with the chosen theme already on it: the opening animation and the first paint come before the
     script that asks for the settings, and would otherwise be in the system's colours."""
@@ -859,7 +920,39 @@ class Handler(BaseHTTPRequestHandler):
                                                     "Content-Security-Policy": "sandbox; default-src 'none'; "
                                                                                "style-src 'unsafe-inline'"})
             return
-        if url.path in STATIC:
+        if DEV:
+            served = False
+            if url.path == "/":
+                if "token" in query:
+                    ok = hmac.compare_digest(query["token"].encode(), self.hub.token.encode())
+                    if not ok:
+                        self.reply(403, b"This link is not valid for the running server.\n", "text/plain; charset=utf-8")
+                        return
+                got = dev_static("index.html")
+                if got is None:
+                    self.reply(404, b"No such page.\n", "text/plain; charset=utf-8")
+                    return
+                data, kind = themed(got[0]), got[1]
+                data = data.replace(b"</body>", b'<script src="/api/dev/reload.js"></script>\n</body>', 1)
+                served = True
+            elif url.path.startswith("/") and "/" not in url.path[1:] and "\\" not in url.path:
+                got = dev_static(urllib.parse.unquote(url.path[1:]))
+                if got is not None:
+                    data, kind = got
+                    served = True
+            if served:
+                self.reply(200, data, kind, {
+                    "Content-Security-Policy": "default-src 'self'; img-src 'self' data: blob: "
+                                               "https://www.google.com https://*.gstatic.com; "
+                                               "frame-src 'self' blob: http://localhost:* http://127.0.0.1:*; "
+                                               "frame-ancestors 'none'"})
+                return
+            if url.path not in ("/api/dev/reload", "/api/dev/reload.js") \
+                    and url.path.startswith("/") and "/" not in url.path[1:]:
+                self.reply(404, b"No such file.\n", "text/plain; charset=utf-8")   # a page file we do not serve
+                return
+            # anything else is an API path: fall through to the authenticated routing below
+        elif url.path in STATIC:
             if url.path == "/" and "token" in query:
                 ok = hmac.compare_digest(query["token"].encode(), self.hub.token.encode())
                 if not ok:
@@ -895,7 +988,16 @@ class Handler(BaseHTTPRequestHandler):
     def get(self, path: str, query: dict[str, str]) -> None:
         hub = self.hub
         parts = [p for p in path.split("/") if p]
-        if parts == ["api", "ticket"]:
+        if parts == ["api", "dev", "reload"]:
+            if not DEV:
+                raise ApiError(404, "Not found.")
+            self.json({"version": dev_version(), "dev": True})
+        elif parts == ["api", "dev", "reload.js"]:
+            if not DEV:
+                raise ApiError(404, "Not found.")
+            self.reply(200, DEV_RELOAD_JS, "text/javascript; charset=utf-8", {
+                "Content-Security-Policy": "default-src 'none'"})
+        elif parts == ["api", "ticket"]:
             scope = str(query.get("scope") or "")
             if not (scope == "/api/workbench/bootstrap.js"
                     or re.fullmatch(r"/api/sessions/[A-Za-z0-9_.-]+/", scope)):
