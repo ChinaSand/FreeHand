@@ -58,15 +58,26 @@ DEV_RELOAD_JS = b"""\
 (() => {
   "use strict";
   if (!window.freehandAuthHeaders) return;
-  let version = null;
+  let version = null, busy = false, warned = "";
   const poll = async () => {
+    if (busy) return;
+    busy = true;
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 5000);
     try {
-      const resp = await fetch("/api/dev/reload", {headers: window.freehandAuthHeaders(), cache: "no-store"});
-      if (!resp.ok) return;
+      const resp = await fetch("/api/dev/reload", {headers: window.freehandAuthHeaders(), cache: "no-store",
+                                                   signal: ctrl.signal});
+      if (!resp.ok) throw new Error("dev reload poll: HTTP " + resp.status);
       const stamp = (await resp.json()).version;
       if (version === null) version = stamp;
       else if (stamp !== version) location.reload();
-    } catch { /* a failed poll just tries again next tick */ }
+    } catch (err) {
+      const what = String(err);
+      if (what !== warned) { warned = what; console.warn("freehand dev reload:", err); }
+    } finally {
+      busy = false;
+      clearTimeout(timer);
+    }
   };
   setInterval(poll, 1000);
 })();
@@ -75,29 +86,33 @@ DEV_WEB = WEB                     # tests point dev reads at a tmp copy; product
 
 
 def dev_version(root: Path = None) -> str:
-    """A stamp of WEB's files (name, size, mtime): any edit, add or delete flips it. Dev reload polling only."""
+    """A stamp of WEB's page files (name, size, mtime_ns), stale suffixes aside: any edit, add or delete of one
+    flips it. Dev reload polling only. A file that vanishes mid-scan stamps as `name:gone`, never skipped, so an
+    atomic save cannot flip the stamp twice. Non-UTF-8 names are hashed as bytes, so they cannot raise here."""
     root = DEV_WEB if root is None else root
     h = hashlib.sha256()
     try:
-        names = sorted(p.name for p in root.iterdir())
+        names = sorted(p.name for p in root.iterdir() if p.suffix in TYPES)
     except OSError:
         return "none"
     for name in names:
         try:
             st = (root / name).stat()
+            h.update(os.fsencode(name) + b":" + str(st.st_size).encode() + b":" + str(st.st_mtime_ns).encode() + b"\n")
         except OSError:
-            continue
-        h.update(f"{name}:{st.st_size}:{st.st_mtime_ns}\n".encode())
+            h.update(os.fsencode(name) + b":gone\n")
     return h.hexdigest()[:16]
 
 
 def dev_static(name: str) -> tuple[bytes, str] | None:
-    """The current bytes of one of the page's files, for dev mode; None when it must not be served.
+    """The current bytes of one of the page's files, for dev mode; None when it must not be served (404).
 
-    One file name only (no separators, no `..`), a suffix from TYPES, and the resolved path must stay inside
-    WEB, so a link or a crafted path cannot read outside the page's own directory.
+    One file name only (no separators, no `..`), a suffix from TYPES, and the resolved path must sit directly in
+    WEB. A missing file, a directory named like a page file, or a name the OS rejects (embedded NUL) is None.
+    Other read failures (permission, I/O) raise OSError for the caller to answer 500 and log: the page is broken
+    in dev, and a 404 would hide it.
     """
-    if not name or "/" in name or "\\" in name or name in (".", ".."):
+    if not name or "/" in name or "\\" in name or name in (".", "..") or "\x00" in name:
         return None
     suffix = Path(name).suffix
     if suffix not in TYPES:
@@ -105,11 +120,16 @@ def dev_static(name: str) -> tuple[bytes, str] | None:
     try:
         root = DEV_WEB.resolve()
         path = (DEV_WEB / name).resolve()
-        if path.parent != root or not path.is_file():
-            return None
-        return path.read_bytes(), TYPES[suffix]
     except (OSError, RuntimeError, ValueError):
         return None
+    if path.parent != root:
+        return None
+    try:
+        if not path.is_file():
+            return None
+    except (OSError, RuntimeError, ValueError):
+        return None
+    return path.read_bytes(), TYPES[suffix]
 def themed(page: bytes) -> bytes:
     """The page with the chosen theme already on it: the opening animation and the first paint come before the
     script that asks for the settings, and would otherwise be in the system's colours."""
@@ -920,23 +940,45 @@ class Handler(BaseHTTPRequestHandler):
                                                     "Content-Security-Policy": "sandbox; default-src 'none'; "
                                                                                "style-src 'unsafe-inline'"})
             return
+        if DEV and url.path == "/api/dev/reload.js":
+            # the poller itself: a script tag cannot carry Authorization, and this constant holds no secret, so
+            # the Host check above is its whole exposure, like the other static files. The poll it makes is
+            # authenticated in get(), below.
+            self.reply(200, DEV_RELOAD_JS, "text/javascript; charset=utf-8",
+                       {"Content-Security-Policy": "default-src 'none'"})
+            return
         if DEV:
             served = False
             if url.path == "/":
                 if "token" in query:
                     ok = hmac.compare_digest(query["token"].encode(), self.hub.token.encode())
                     if not ok:
-                        self.reply(403, b"This link is not valid for the running server.\n", "text/plain; charset=utf-8")
+                        self.reply(403, b"This link is not valid for the running server.\n",
+                                   "text/plain; charset=utf-8")
                         return
-                got = dev_static("index.html")
+                try:
+                    got = dev_static("index.html")
+                except OSError as exc:
+                    print(f"freehand web (dev): {exc}", file=sys.stderr, flush=True)
+                    self.json(unexpected(exc), 500)
+                    return
                 if got is None:
                     self.reply(404, b"No such page.\n", "text/plain; charset=utf-8")
                     return
                 data, kind = themed(got[0]), got[1]
-                data = data.replace(b"</body>", b'<script src="/api/dev/reload.js"></script>\n</body>', 1)
+                # ponytail: edited index.html must contain </body> (or </html>); the stock page has both.
+                if b"</body>" in data:
+                    data = data.replace(b"</body>", b'<script src="/api/dev/reload.js"></script>\n</body>', 1)
+                elif b"</html>" in data:
+                    data = data.replace(b"</html>", b'<script src="/api/dev/reload.js"></script>\n</html>', 1)
                 served = True
-            elif url.path.startswith("/") and "/" not in url.path[1:] and "\\" not in url.path:
-                got = dev_static(urllib.parse.unquote(url.path[1:]))
+            elif url.path.startswith("/") and "/" not in url.path[1:] and url.path[1:] != "index.html":
+                try:
+                    got = dev_static(urllib.parse.unquote(url.path[1:]))
+                except OSError as exc:
+                    print(f"freehand web (dev): {exc}", file=sys.stderr, flush=True)
+                    self.json(unexpected(exc), 500)
+                    return
                 if got is not None:
                     data, kind = got
                     served = True
@@ -947,11 +989,8 @@ class Handler(BaseHTTPRequestHandler):
                                                "frame-src 'self' blob: http://localhost:* http://127.0.0.1:*; "
                                                "frame-ancestors 'none'"})
                 return
-            if url.path not in ("/api/dev/reload", "/api/dev/reload.js") \
-                    and url.path.startswith("/") and "/" not in url.path[1:]:
-                self.reply(404, b"No such file.\n", "text/plain; charset=utf-8")   # a page file we do not serve
-                return
-            # anything else is an API path: fall through to the authenticated routing below
+            # not a page file (or one dev will not serve): fall through to allowed()/get(), exactly as in
+            # production, so an unauthenticated request gets the same 403 and no pre-auth existence oracle.
         elif url.path in STATIC:
             if url.path == "/" and "token" in query:
                 ok = hmac.compare_digest(query["token"].encode(), self.hub.token.encode())
@@ -992,11 +1031,8 @@ class Handler(BaseHTTPRequestHandler):
             if not DEV:
                 raise ApiError(404, "Not found.")
             self.json({"version": dev_version(), "dev": True})
-        elif parts == ["api", "dev", "reload.js"]:
-            if not DEV:
-                raise ApiError(404, "Not found.")
-            self.reply(200, DEV_RELOAD_JS, "text/javascript; charset=utf-8", {
-                "Content-Security-Policy": "default-src 'none'"})
+        # /api/dev/reload.js never reaches here in dev mode (do_GET serves it host-only, above); with dev off
+        # it falls through to the 404 at the tail, like any unknown route.
         elif parts == ["api", "ticket"]:
             scope = str(query.get("scope") or "")
             if not (scope == "/api/workbench/bootstrap.js"

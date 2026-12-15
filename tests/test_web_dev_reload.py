@@ -6,14 +6,21 @@ way a developer edits `src/freehand/web/` and refreshes. No real model API is ca
 from __future__ import annotations
 
 import json
+import os
 import shutil
+import subprocess
+import sys
 import threading
+import time
 import urllib.error
 import urllib.request
 
 import pytest
 
 from freehand import server, session
+
+CSP = ("default-src 'self'; img-src 'self' data: blob: https://www.google.com https://*.gstatic.com; "
+       "frame-src 'self' blob: http://localhost:* http://127.0.0.1:*; frame-ancestors 'none'")
 
 
 def _copy_web(dest):
@@ -78,20 +85,48 @@ def prod_server(tmp_path):
     srv.close()
 
 
+def _dev_in_fresh_interpreter(code, env):
+    # the package under test is this checkout's src/, whatever interpreter pytest itself happens to run under
+    src = str(server.WEB.parent.parent)
+    return subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env=env, timeout=60,
+                          cwd=src)
+
+
+@pytest.mark.parametrize("value,want", [("1", True), ("true", True), ("TRUE", True), (" yes ", True),
+                                        ("on", True), ("ON", True), (None, False), ("", False), ("0", False),
+                                        ("false", False), ("2", False)])
+def test_freehand_web_dev_env_parsing_is_read_once_at_import(value, want):
+    env = dict(os.environ)
+    env.pop("FREEHAND_WEB_DEV", None)
+    env["PYTHONPATH"] = os.pathsep.join([str(server.WEB.parent.parent)] +
+                                        ([env["PYTHONPATH"]] if env.get("PYTHONPATH") else []))
+    if value is not None:
+        env["FREEHAND_WEB_DEV"] = value
+    out = _dev_in_fresh_interpreter("from freehand import server; print(server.DEV)", env)
+    assert out.returncode == 0, out.stderr
+    assert out.stdout.strip() == str(want)
+    again = _dev_in_fresh_interpreter("from freehand import server; "
+                                      "import os; os.environ['FREEHAND_WEB_DEV'] = '1'; print(server.DEV)",
+                                      {k: v for k, v in env.items() if k != "FREEHAND_WEB_DEV"})
+    assert again.stdout.strip() == "False"          # changed after import: never flips a running server
+
+
 def test_dev_mode_serves_edited_file_without_restart(dev_web, dev_server):
     status, headers, _ = dev_server.get("/app.js")
     assert status == 200 and headers["Content-Type"] == "text/javascript; charset=utf-8"
     (dev_web / "app.js").write_text("// dev edit marker\n" + (dev_web / "app.js").read_text())
-    status, _, body = dev_server.get("/app.js")
+    status, headers, body = dev_server.get("/app.js")
     assert status == 200 and body.startswith(b"// dev edit marker\n")
+    assert headers["Content-Security-Policy"] == CSP
 
 
-def test_non_dev_mode_still_serves_the_snapshot(prod_web, prod_server):
-    original = (prod_web / "app.js").read_bytes()
+def test_non_dev_mode_still_serves_the_snapshot_exactly(prod_web, prod_server):
+    snapshot = server.STATIC["/app.js"][0]
     (prod_web / "app.js").write_bytes(b"// changed on disk\n")
     (prod_web / "brand-new.js").write_text("// added after startup\n")
     status, _, body = prod_server.get("/app.js")
-    assert status == 200 and body[: len(original)] == original[: len(body)] and body != b"// changed on disk\n"
+    assert status == 200 and body == snapshot
+    assert prod_server.get("/brand-new.js", token=False)[0] == 403
     assert prod_server.get("/brand-new.js")[0] == 404
     assert b"/api/dev/reload.js" not in prod_server.get("/")[2]
 
@@ -104,56 +139,111 @@ def test_dev_mode_serves_a_new_file_and_refuses_unknown_types(dev_web, dev_serve
     assert dev_server.get("/notes.txt")[0] == 404
 
 
-def test_dev_mode_refuses_traversal_and_a_foreign_host(dev_web, dev_server):
-    for path in ("/../server.py", "/%2e%2e%2fserver.py", "/..%2fserver.py", "/sub/../../server.py"):
+def test_dev_mode_never_reads_outside_web(dev_web, dev_server, tmp_path):
+    secret = "OUTSIDE-SECRET-MARKER"
+    (tmp_path / "outside.js").write_text(secret + "\n")            # sibling of the web dir, never inside it
+    (dev_web / "link.js").symlink_to(tmp_path / "outside.js")
+    for path in ("/../outside.js", "/%2e%2e%2foutside.js", "/..%5coutside.js", "/link.js"):
         status, _, body = dev_server.get(path)
-        assert status in (403, 404) and b"freehand web" not in body[:2000] or status != 200
         assert status != 200
-    status, _, _ = dev_server.get("/", host="evil.example")
-    assert status == 403
+        assert secret.encode() not in body
 
 
-def test_dev_reload_endpoint_needs_the_token_and_tracks_changes(dev_web, dev_server):
+def test_dev_mode_refuses_a_foreign_host_everywhere(dev_web, dev_server):
+    assert dev_server.get("/", host="evil.example")[0] == 403
+    assert dev_server.get("/app.js", host="evil.example")[0] == 403
+    assert dev_server.get("/api/dev/reload", host="evil.example")[0] == 403
+    assert dev_server.get("/app.js", token=False, host="evil.example")[0] == 403
+
+
+def test_dev_static_files_need_no_token_like_production(dev_web, dev_server):
+    assert dev_server.get("/app.js", token=False)[0] == 200
+    assert dev_server.get("/unknown.js", token=False)[0] == 403     # no pre-auth existence oracle
+    assert dev_server.get("/unknown.js")[0] == 404
+
+
+def test_dev_index_html_is_not_a_route_like_production(dev_web, dev_server):
+    assert dev_server.get("/index.html", token=False)[0] == 403
+    assert dev_server.get("/index.html")[0] == 404
+
+
+def test_dev_reload_script_loads_without_a_token_but_polling_needs_one(dev_web, dev_server):
+    status, headers, body = dev_server.get("/api/dev/reload.js", token=False)
+    assert status == 200
+    assert headers["Content-Type"].startswith("text/javascript")
+    assert headers["Content-Security-Policy"] == "default-src 'none'"
+    assert b"/api/dev/reload" in body and b"freehandAuthHeaders" in body and b"location.reload" in body
     assert dev_server.get("/api/dev/reload", token=False)[0] == 403
+
+
+def test_dev_reload_version_is_stable_then_flips_on_edit_add_and_delete(dev_web, dev_server):
     status, _, body = dev_server.get("/api/dev/reload")
     assert status == 200
-    first = json.loads(body)["version"]
+    payload = json.loads(body)
+    assert payload["dev"] is True and payload["version"]
+    first = payload["version"]
+    status, _, body = dev_server.get("/api/dev/reload")
+    assert json.loads(body)["version"] == first                    # no change, no flip
+    target = dev_web / "app.js"
+    original = target.read_text()
+    same_size = original[:10] + ("X" if original[10] != "X" else "Y") + original[11:]
+    assert len(same_size) == len(original)
+    target.write_text(same_size)
+    os.utime(target, ns=(time.time_ns(), time.time_ns() + 1_000_000_000))   # same size, newer mtime_ns
+    status, _, body = dev_server.get("/api/dev/reload")
+    edited = json.loads(body)["version"]
+    assert edited != first
     (dev_web / "extra.css").write_text("/* appeared */\n")
     status, _, body = dev_server.get("/api/dev/reload")
-    assert status == 200 and json.loads(body)["version"] != first
-    status, headers, body = dev_server.get("/api/dev/reload.js")
-    assert status == 200 and headers["Content-Type"].startswith("text/javascript") and b"location.reload" in body
-    assert dev_server.get("/api/dev/reload.js", token=False)[0] == 403
+    added = json.loads(body)["version"]
+    assert added != edited
+    (dev_web / "extra.css").unlink()
+    status, _, body = dev_server.get("/api/dev/reload")
+    assert json.loads(body)["version"] != added
 
 
 def test_dev_reload_endpoints_do_not_exist_without_dev_mode(prod_web, prod_server):
     assert prod_server.get("/api/dev/reload")[0] == 404
+    assert prod_server.get("/api/dev/reload", token=False)[0] == 403
     assert prod_server.get("/api/dev/reload.js")[0] == 404
+    assert prod_server.get("/api/dev/reload.js", token=False)[0] == 403
 
 
 def test_dev_root_is_themed_and_carries_the_reload_poller(dev_web, dev_server):
     session.save_setting("web_theme", "light")
-    status, _, body = dev_server.get("/")
+    status, headers, body = dev_server.get("/")
     assert status == 200
+    assert headers["Content-Security-Policy"] == CSP
     assert b'<html lang="en" data-theme="light">' in body
     assert b'<script src="/api/dev/reload.js"></script>' in body
     (dev_web / "index.html").write_bytes((dev_web / "index.html").read_bytes().replace(b"<title>Freehand</title>",
                                                                                         b"<title>Freehand dev</title>"))
     status, _, body = dev_server.get("/")
     assert b"<title>Freehand dev</title>" in body and b'data-theme="light"' in body
+    assert dev_server.get("/?token=wrong")[0] == 403
+    assert dev_server.get(f"/?token={dev_server.hub.token}")[0] == 200
 
 
 def test_dev_deleted_file_is_a_404_and_the_server_lives_on(dev_web, dev_server):
     (dev_web / "timeline.js").unlink()
     assert dev_server.get("/timeline.js")[0] == 404
-    assert dev_server.get("/")[0] == 200
+    (dev_web / "index.html").unlink()
+    assert dev_server.get("/")[0] == 404
     assert dev_server.get("/app.js")[0] == 200
 
 
-def test_dev_edits_do_not_change_the_reported_build(dev_web, dev_server):
+def test_dev_directory_named_like_a_page_file_is_a_plain_404(dev_web, dev_server):
+    (dev_web / "folder.js").mkdir()
+    status, _, body = dev_server.get("/folder.js")
+    assert status == 404
+    assert b"Traceback" not in body
+    assert dev_server.get("/")[0] == 200
+
+
+def test_dev_edits_do_not_change_the_running_servers_reported_build(dev_web, dev_server):
+    dev_server.hub.build = "sentinel-build-before-edits"
     status, _, body = dev_server.get("/api/ping")
-    assert status == 200
-    build = json.loads(body)["build"]
+    assert status == 200 and json.loads(body)["build"] == "sentinel-build-before-edits"
     (dev_web / "app.js").write_text((dev_web / "app.js").read_text() + "\n// edit\n")
     status, _, body = dev_server.get("/api/ping")
-    assert status == 200 and json.loads(body)["build"] == build
+    assert status == 200 and json.loads(body)["build"] == "sentinel-build-before-edits"

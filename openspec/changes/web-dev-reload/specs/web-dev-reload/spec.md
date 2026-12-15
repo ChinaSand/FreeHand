@@ -85,29 +85,32 @@ requests.
 
 ### Requirement: Auto-refresh exists only in dev mode
 
-In dev mode, the served `/` page SHALL include a reload poller and
+In dev mode, the served `/` page SHALL include the reload poller script and
 `GET /api/dev/reload` SHALL return a version stamp that changes when any web
-file changes. Both SHALL be behind the existing authentication. Outside dev
-mode, no script SHALL be injected and the endpoints SHALL NOT be served.
+page file changes and SHALL be behind the existing authentication. Outside dev
+mode, no script SHALL be injected and the routes SHALL answer like any unknown
+route (403 unauthenticated, 404 once authenticated).
 
 #### Scenario: Stamp changes after edit
 - **WHEN** dev mode is on and a web file is edited
 - **THEN** `GET /api/dev/reload` with a valid token returns a different version than before the edit
 
-#### Scenario: Reload endpoint requires auth
+#### Scenario: Polling requires auth, script load does not
 - **WHEN** dev mode is on and `GET /api/dev/reload` is requested without a valid token
-- **THEN** the response is 403
+- **THEN** the response is 403, while `GET /api/dev/reload.js` without a token returns the poller script
 
 #### Scenario: No auto-refresh in production mode
 - **WHEN** dev mode is off
-- **THEN** GET `/` contains no reload poller and `GET /api/dev/reload` returns 404
+- **THEN** GET `/` contains no reload poller, `GET /api/dev/reload` returns 404 with a token
+  (403 without), and `GET /api/dev/reload.js` likewise returns 404 (403 without)
 
-### Requirement: Backend build identity is unaffected
+### Requirement: A running server's reported build is unaffected
 
-Dev mode SHALL NOT change `build_id()` or the reported build, so a busy
-background server is never falsely presented as a new build; Python backend
-changes still require a restart.
+Dev mode SHALL NOT change what a running server reports, so a busy background
+server is never falsely presented as a new build. `build_id()` still hashes the
+real package tree, so the next background start sees web edits as a new build and
+Python backend changes still require a restart.
 
-#### Scenario: Build unchanged by web edits
+#### Scenario: Running build unchanged by web edits
 - **WHEN** dev mode is on and a web file is edited
-- **THEN** `GET /api/ping` reports the same build as before the edit
+- **THEN** `GET /api/ping` on the running server reports the same build as before the edit

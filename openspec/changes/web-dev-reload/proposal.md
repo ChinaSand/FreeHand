@@ -16,11 +16,13 @@ friction without changing production behaviour.
   files under `src/freehand/web/` are re-read from disk on each request, including
   files added after startup. When unset/false, responses are byte-for-byte the
   current import-time snapshot behaviour.
-- Optional auto-refresh in dev mode only: the served `/` page gets a small inline
-  polling script, and `GET /api/dev/reload` (behind the existing token/Host/Origin
-  checks) returns a version stamp that changes when any web file changes. The page
-  reloads itself when the stamp changes. No script or endpoint behaviour exists
-  outside dev mode.
+- Optional auto-refresh in dev mode only: the served `/` page gets a small external
+  polling script (`/api/dev/reload.js`, host-gated like the other static files since
+  a script tag cannot carry the token), and `GET /api/dev/reload` (behind the
+  existing token/Host/Origin checks) returns a version stamp that changes when any
+  web file changes. The page reloads itself when the stamp changes. Outside dev
+  mode no script is injected and the routes answer like any unknown route (403
+  unauthenticated, 404 once authenticated).
 - `/` keeps `server.themed()` treatment in both modes.
 - Host/Origin/token validation is unchanged in both modes; dev mode only serves
   files inside the WEB directory whose suffix is in the existing TYPES table.
@@ -44,7 +46,7 @@ no change to `src/freehand/runtime/`, no model-visible text change, no
 
 ## Impact
 
-- `src/freehand/server.py`: dev-mode read path, `/api/dev/reload` endpoint, inline
+- `src/freehand/server.py`: dev-mode read path, `/api/dev/reload` endpoint, external
   reload script injection on `/`. Everything else identical.
 - `tests/test_web_dev_reload.py`: new offline tests.
 - `docs/web-ui.md`: new section.

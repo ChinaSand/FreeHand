@@ -15,8 +15,8 @@ See proposal.md. Current state (`src/freehand/server.py`):
 - `desktop/development.js` already does read-from-disk override for the Electron
   shell by intercepting the protocol. The browser path (`freehand web`) has no such
   layer.
-- `daemon.build_id()` hashes package files; a busy background server is not replaced.
-  Dev mode must not make a running server falsely advertise a new build.
+- `daemon.build_id()` hashes the real package tree; a busy background server is not
+  replaced. Dev mode must not make a running server falsely advertise a new build.
 
 ## Goals / Non-Goals
 
@@ -31,57 +31,55 @@ watchers, WebSocket/SSE additions, touching `desktop/development.js`.
 
 1. **Env parsing mirrors `FREEHAND_WEB_IDLE_S` style but boolean.**
    `daemon.py` does `float(os.environ.get("FREEHAND_WEB_IDLE_S") or 600)`. For a
-   boolean we accept `1`/`true`/`yes`/`on` (case-insensitive) as truthy and
-   everything else (unset, empty, `0`, `false`) as off. Read once at import,
-   like `STATIC` itself, so toggling the variable mid-run cannot half-flip a live
-   server. Alternative: read per request — rejected, it would let one page load
-   mix snapshot and disk reads.
+   boolean we accept `1`/`true`/`yes`/`on` (case-insensitive, stripped) as truthy
+   and everything else (unset, empty, `0`, `false`, `2`) as off. Read once at
+   import, like `STATIC` itself, so toggling the variable mid-run cannot flip a
+   live server. Alternative: read per request — rejected, it would let one page
+   load mix snapshot and disk reads.
 
 2. **Dev read path lives next to the snapshot path in `do_GET`.**
-   In dev mode, a GET whose path maps to a file name inside `WEB` with a suffix in
-   `TYPES` is read from disk; `/` maps to `index.html`. Resolution uses
-   `Path.name` semantics (single path segment only, no separators), then a
-   `resolve()` + `is_relative_to(WEB)` check, so `../`, encoded separators and
-   symlinks escaping WEB are refused. Missing file → 404, unreadable/directory →
-   500 with a plain body; the handler never propagates a traceback to the page and
-   the server keeps serving. Non-dev path is untouched code.
+   In dev mode, a single-segment GET path whose (unquoted) name has a suffix in
+   `TYPES` is read from disk; `/` maps to `index.html` and is still themed.
+   `/index.html` is excluded from the single-segment branch so it falls through
+   exactly like production (no STATIC key; 403 unauthenticated, 404 otherwise).
+   Containment is implemented as: name has no `/`, `\` or NUL and is not `.`/`..`;
+   the path is resolved and its parent must be the resolved WEB directory itself
+   (so symlinks escaping WEB are refused); the target must be a regular file.
+   Missing file, directory, or OS-rejected names → not served (the request falls
+   through to `allowed()`/`get()` for production-parity 403/404). Other read
+   failures (permission, I/O) raise out of `dev_static()` and are answered 500
+   with the existing `unexpected()` shape, logged to stderr (dev only). The
+   handler never propagates a traceback to the page. Unknown single-segment
+   paths likewise fall through: no pre-auth 404, so no existence oracle.
 
-3. **Auto-refresh by polling, not SSE.**
+3. **Auto-refresh by polling, not SSE, delivered as an external script.**
    The session event streams are per-session SSE with tickets; adding a second
    long-lived stream type only for dev reload would entangle ticket scoping and
    `Hub` bookkeeping. Instead: `GET /api/dev/reload` returns
-   `{"version": <stamp>}` where the stamp is derived from WEB files'
-   `(name, size, mtime_ns)` — computed per request, no watcher thread. The stamp
-   at import is the baseline; any change (edit, add, delete) flips it. The served
-   `/` page in dev mode gets one inline `<script>` before `</body>` that polls
-   every 1s with the page's existing `freehandAuthHeaders()`, and calls
-   `location.reload()` when the version differs from the first response. No new
-   token exposure: the script uses only the already-exposed header helper, and
-   the endpoint sits behind the normal `allowed()` gate (plus `own_host`, which
-   `do_GET` checks before routing). Outside dev mode the endpoint does not exist
-   (falls through to the existing 404) and no script is injected.
+   `{"version": <stamp>, "dev": true}` where the stamp is a hash of the WEB
+   page files' `(name, size, mtime_ns)` (TYPES suffixes only, names hashed as
+   bytes, a file vanishing mid-scan stamps as `name:gone`) — computed per
+   request, no watcher thread. There is no import-time baseline: the poller's
+   first response is its baseline, and any later difference reloads the page.
+   The served `/` page in dev mode gets `<script src="/api/dev/reload.js">`
+   before `</body>` (before `</html>` if an edited page has no `</body>`). The
+   poller script itself is a constant with no secret, so `do_GET` serves it in
+   the pre-auth branch next to `/api/model-icons/` — a `<script src>` request
+   cannot carry Authorization, and requiring a token there made auto-reload
+   dead in browsers; the Host check above is its whole exposure, like the other
+   static files. The poll it makes (`fetch` with `freehandAuthHeaders()`) goes
+   to `/api/dev/reload`, which stays behind `allowed()`. No new token exposure.
+   Outside dev mode no script is injected; the reload routes fall through to
+   the existing 403/404. The strict static CSP is unchanged in both modes:
+   `default-src 'self'` already allows the external script. The poller polls
+   every 1s with an AbortController timeout, one poll in flight at a time, and
+   logs each distinct failure once.
 
-4. **CSP.** The static reply sends a strict CSP (`default-src 'self'` with no
-   `unsafe-inline` for scripts). An inline script would be blocked. Rather than
-   weakening CSP for every page, the injected script is served as a separate
-   dev-only static file? No — simplest reliable option: keep CSP unchanged and
-   have the injected snippet be blocked?? No. Decision: in dev mode only, the `/`
-   reply's CSP gains `'unsafe-inline'` for `script-src` … CSP has no `script-src`
-   directive currently, so `default-src 'self'` covers scripts. Add
-   `script-src 'self' 'unsafe-inline'` only when dev mode is on and the path is
-   `/`. Production CSP bytes are unchanged. (Dev-only weakening, documented.)
-
-   Alternative considered: inject `src="/api/dev/reload.js"` — a dev-only endpoint
-   serving the poller as an external script, needing no CSP change at all. This is
-   cleaner: `default-src 'self'` already allows it, and the file never exists in
-   production. Chosen instead of inline+CSP. The external script still needs the
-   token header, which `fetch` with `freehandAuthHeaders()` provides. It is
-   injected as `<script src="/api/dev/reload.js"></script>` before `</body>` in
-   dev mode only; the endpoint is behind `allowed()` like every `/api/*` route.
-
-5. **`build_id()` untouched.** Dev mode does not alter `Hub.build`; the desktop
-   replacement logic sees the same build before/after edits, preserving the
-   busy-server-kept semantics. Documented in web-ui.md.
+4. **`build_id()` untouched.** Dev mode does not alter `Hub.build`; a running
+   server keeps reporting the build it started with, preserving the
+   busy-server-kept semantics. `build_id()` itself still hashes the real
+   package tree, so the next background start sees web edits as a new build, as
+   today. Documented in web-ui.md.
 
 ## Risks / Trade-offs
 
@@ -91,12 +89,12 @@ watchers, WebSocket/SSE additions, touching `desktop/development.js`.
 - [Page reloads mid-turn in dev] → auto-reload reloads the page, not the server;
   running turns continue server-side and state is re-fetched on load. Dev-only.
 - [Poll every 1s per open page] → loopback only, tiny JSON; fine for dev.
-- [`/api/dev/reload.js` and `/api/dev/reload` are new routes that must not weaken
-  auth] → both are added inside `get()`, i.e. after `allowed()` passes. Verified
-  by tests (no token → 403).
-- [mtime granularity misses a same-tick edit] → stamp includes size too; a
-  same-size same-tick edit is missed by polling but still picked up by the next
-  manual refresh (per-request disk read). Acceptable.
+- [The poller script is host-only, not token-gated] → it is a constant with no
+  secret and no data; the poll endpoint it calls still requires the token.
+  Accepted, same exposure as the other public static assets.
+- [A same-size edit landing within the same mtime_ns tick] → polling may miss
+  it until the next change; a manual refresh always reads current disk bytes.
+  Acceptable.
 
 ## Migration Plan
 
