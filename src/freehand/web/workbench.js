@@ -2,7 +2,7 @@
 "use strict";
 (() => {
   const sections = [["files", "Files", "文件"], ["git", "Git", "Git"], ["terminal", "Terminal", "终端"],
-    ["preview", "Web preview", "网页预览"], ["atlas", "Atlas", "时空图谱"], ["tasks", "Activity", "活动"],
+    ["preview", "Web preview", "网页预览"], ["atlas", "Spacetime Atlas", "时空图谱"], ["tasks", "Activity", "活动"],
     ["workspaces", "Workspaces", "工作空间"],
     ["usage", "Usage", "用量"], ["trash", "Trash", "废纸篓"],
     ["skills", "Skills", "技能管理"], ["appearance", "Appearance", "外观"],
@@ -255,7 +255,7 @@
     body.dataset.section = key;
     openDrawer("workbench", label(key), [iconButton("refresh", tr("Refresh", "刷新"), () => open(key), "refresh")],
       [body]);
-    if (["files", "git", "preview", "atlas"].includes(key) && !sid) { explainFolder(body); return; }
+    if (["files", "git", "preview"].includes(key) && !sid) { explainFolder(body); return; }
     body.append(text(tr("Loading…", "加载中…")));
     try {
       await panels[key](body, sid);
@@ -495,61 +495,72 @@
     box.append(figure, legend);
     return box;
   }
-  // The atlas's data, from the history the session endpoint already returns: every file a turn changed,
-  // patched or viewed, when it happened, and which files a turn touched together. No new endpoint: the
-  // per-turn "changes" records are the backbone, apply_patch headers fill in turns with no checkpoint.
-  function atlasData(events) {
-    const patchPaths = (patch) => [...String(patch || "").matchAll(/^\*\*\* (?:Update|Add|Delete) File:\s*(.+?)\s*$/gm)]
-      .map((m) => m[1]);
-    const touches = [];
-    let turn = -1, seenAt = 0;
-    for (const ev of events || []) {
-      if (ev.type === "user" && !ev.queued) turn++;
-      const at = Number(ev.at) || 0;
-      if (at) seenAt = at;
-      let paths = [];
-      if (ev.type === "changes") paths = (ev.files || []).map((f) => f?.path);
-      else if (ev.type === "tool" && ev.name === "apply_patch") paths = patchPaths(ev.args?.patch);
-      else if (ev.type === "tool" && ev.name === "view_image") paths = [ev.args?.path];
-      for (const path of paths) if (path) touches.push({ path: String(path).replace(/^\.\//, ""),
-        at: at || seenAt, turn: Math.max(turn, 0) });
+  // NDSTG v4.0 demo project (window.freehandNdstgDemo, ndstg-data.js): pure slicing helpers
+  // shared by the panel and offline tests. A tick is an atom of entity-state change; a scene is a
+  // spatially/temporally unified stretch; a chapter aggregates scenes. Entities appear at their
+  // first state point and grey out after lifespan_ticks ends (deaths stay visible, faded).
+  const NDSTG_W = 640, NDSTG_H = 400;
+  const ndstgTypeColor = { character: "#5b8def", location: "#9aa5b1",
+    faction_or_rule: "#8a3324", item: "#e0a458" };
+  function ndstgStateAt(entity, tick) {
+    if (!entity || !Number.isFinite(tick)) return null;
+    const lo = entity.lifespan_ticks?.[0];
+    if (Number.isFinite(lo) && tick < lo) return null;
+    let best = null;
+    for (const st of entity.state_timeline || [])
+      if (Number.isFinite(st.tick) && st.tick <= tick && (!best || st.tick > best.tick)) best = st;
+    return best;
+  }
+  function ndstgEdgeAt(edge, tick) {
+    if (!edge || !Number.isFinite(tick)) return null;
+    let best = null;
+    for (const st of edge.state_timeline || [])
+      if (Number.isFinite(st.tick) && st.tick <= tick && (!best || st.tick > best.tick)) best = st;
+    return best;
+  }
+  function ndstgSceneAt(project, tick) {
+    if (!Number.isFinite(tick)) return null;
+    return (project?.scenes || []).find((s) => {
+      const r = s.tick_range;
+      return Array.isArray(r) && Number.isFinite(r[0]) && Number.isFinite(r[1])
+        && tick >= r[0] && tick <= r[1];
+    }) || null;
+  }
+  const ndstgValidRange = (r) => Array.isArray(r) && r.length === 2
+    && Number.isFinite(r[0]) && Number.isFinite(r[1]) && r[0] <= r[1];
+  function ndstgLayout(entities) {
+    const pos = new Map(), missing = [];
+    for (const e of entities || []) {
+      const q = e.viz_base?.canvas_pos;
+      if (q && Number.isFinite(q.x) && Number.isFinite(q.y)) {
+        const cx = Math.min(1, Math.max(0, q.x)), cy = Math.min(1, Math.max(0, q.y));
+        pos.set(e.entity_id, { x: 24 + cx * (NDSTG_W - 48), y: 24 + cy * (NDSTG_H - 48) });
+      }
+      else missing.push(e);
     }
-    // A "changes" record carries no time of its own: it takes the last moment seen, else the first one there is.
-    const firstAt = touches.find((t) => t.at)?.at || 0;
-    for (const t of touches) if (!t.at) t.at = firstAt;
-    const byPath = new Map(), turnAt = new Map();
-    for (const t of touches) {
-      let node = byPath.get(t.path);
-      if (!node) { const cut = t.path.lastIndexOf("/");
-        node = { path: t.path, dir: cut >= 0 ? t.path.slice(0, cut) : ".",
-          name: cut >= 0 ? t.path.slice(cut + 1) : t.path, times: [], turns: new Set() };
-        byPath.set(t.path, node); }
-      node.times.push(t.at); node.turns.add(t.turn);
-      turnAt.set(t.turn, Math.max(turnAt.get(t.turn) || 0, t.at));
+    // Deterministic fallback: a stable grid in declaration order (never random).
+    const cols = Math.max(1, Math.ceil(Math.sqrt(missing.length || 1)));
+    const rows = Math.max(1, Math.ceil(missing.length / cols));
+    missing.forEach((e, i) => pos.set(e.entity_id, {
+      x: NDSTG_W * ((i % cols) + 0.5) / cols, y: NDSTG_H * (Math.floor(i / cols) + 0.5) / rows }));
+    return pos;
+  }
+  function ndstgVisible(project, tick) {
+    const nodes = [], byId = new Map();
+    for (const entity of project?.entities || []) {
+      const state = ndstgStateAt(entity, tick);
+      if (!state) continue;
+      const node = { entity, state, faded: tick > (entity.lifespan_ticks?.[1] ?? Infinity) };
+      nodes.push(node); byId.set(entity.entity_id, node);
     }
-    const nodes = [...byPath.values()].map((n) => ({ ...n, turns: [...n.turns].sort((a, b) => a - b),
-      first: Math.min(...n.times), last: Math.max(...n.times), count: n.times.length }))
-      .sort((a, b) => a.first - b.first || a.path.localeCompare(b.path));
-    const byTurn = new Map();
-    for (const t of touches) { if (!byTurn.has(t.turn)) byTurn.set(t.turn, new Set()); byTurn.get(t.turn).add(t.path); }
-    const links = new Map();
-    for (const [at, paths] of [...byTurn.entries()].sort((a, b) => a[0] - b[0])) {
-      const ordered = [...paths].sort(), pairs = [];
-      // ponytail: a crowd in one turn links as a chain, not a thicket; small turns get every pair.
-      if (ordered.length > 1 && ordered.length <= 12)
-        for (let i = 0; i < ordered.length; i++)
-          for (let j = i + 1; j < ordered.length; j++) pairs.push([ordered[i], ordered[j]]);
-      else for (let i = 1; i < ordered.length; i++) pairs.push([ordered[i - 1], ordered[i]]);
-      for (const [a, b] of pairs) { const key = a + "\0" + b;
-        let link = links.get(key);
-        if (!link) { link = { a, b, weight: 0, times: [] }; links.set(key, link); }
-        link.weight++; link.times.push(turnAt.get(at) || 0); }
+    const edges = [];
+    for (const edge of project?.edges || []) {
+      const state = ndstgEdgeAt(edge, tick);
+      const a = byId.get(edge.source_id), b = byId.get(edge.target_id);
+      if (!state || !a || !b) continue;
+      edges.push({ edge, state, faded: a.faded || b.faded });
     }
-    const edges = [...links.values()].sort((a, b) => b.weight - a.weight
-      || a.a.localeCompare(b.a) || a.b.localeCompare(b.b));
-    return { nodes: nodes.map(({ turns, ...n }) => n), edges, touches: touches.length,
-      start: nodes.length ? Math.min(...nodes.map((n) => n.first)) : 0,
-      end: nodes.length ? Math.max(...nodes.map((n) => n.last)) : 0 };
+    return { nodes, edges, byId };
   }
   const panels = {
     async files(body, sid) {
@@ -910,134 +921,310 @@
       body.replaceChildren(form, stage, problem);
       if (saved[sid]) connect();
     },
-    async atlas(body, sid) {
-      const data = await api(`/api/sessions/${encodeURIComponent(sid)}`);
-      if (!active(body)) return;
+    async atlas(body) {
       body.replaceChildren();
-      const { nodes, edges, start, end } = atlasData(data.history);
-      if (!nodes.length) { body.append(panelEmpty("activity", tr("No file activity yet", "还没有文件活动"),
-        tr("Files this conversation changes, patches or views appear here as they happen.",
-          "本会话改动、修补或查看过的文件会随时间出现在这里。"))); return; }
-      const span = end - start, dated = end > 0;
-      const dirs = [];
-      for (const n of nodes) if (!dirs.includes(n.dir)) dirs.push(n.dir);
-      const W = 640, H = 360, X0 = 44, X1 = 612;
-      const xOf = (t) => span ? X0 + (X1 - X0) * (t - start) / span : (X0 + X1) / 2;
+      const project = window.freehandNdstgDemo;
+      const failState = (titleText, why, reloadable) => {
+        const box = el("div", "ndstg-empty");
+        box.append(panelEmpty("activity", titleText, why));
+        if (reloadable) box.append(button(tr("Reload page", "重新加载页面"),
+          () => location.reload(), "ink ndstg-reload"));
+        body.append(box);
+      };
+      if (!project?.entities?.length && project === undefined) {
+        failState(tr("Demo data did not load", "演示数据未能加载"),
+          tr("ndstg-data.js failed to load, so the spacetime graph has no data. "
+            + "Reload the page to retry.",
+            "ndstg-data.js 加载失败，时空图谱无数据可显示。重新加载页面再试。"), true);
+        return;
+      }
+      if (!project?.entities?.length) {
+        failState(tr("No spacetime graph yet", "还没有时空图谱"),
+          tr("The demo project carries no entities.", "演示数据不含任何实体。"), false);
+        return;
+      }
+      const ticks = (project.ticks || []).filter((t) => Number.isFinite(t?.tick));
+      const scenes = project.scenes || [], chapters = project.chapters || [];
+      const maxTick = ticks.length ? Math.max(...ticks.map((t) => t.tick)) : NaN;
+      const minTick = ticks.length ? Math.min(...ticks.map((t) => t.tick)) : NaN;
+      if (!ticks.length || !Number.isFinite(maxTick)) {
+        failState(tr("No ticks in demo data", "演示数据没有时间节点"),
+          tr("The demo project carries no ticks.", "演示数据不含任何 tick。"), false);
+        return;
+      }
+      let cursor = maxTick, selectedId = null, playing = false, timer = 0;
+      const nameOf = (id) => project.entities.find((e) => e.entity_id === id)?.canonical_name || id;
       const svgEl = (name, attrs = {}) => { const n = document.createElementNS("http://www.w3.org/2000/svg", name);
-        for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v); return n; };
-      const fig = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, class: "atlas-svg", role: "group",
-        "aria-label": tr("Files by folder over time", "按文件夹与时间的图谱") });
-      const laneY = (dir) => dirs.length === 1 ? H / 2 : 30 + (H - 66) * dirs.indexOf(dir) / (dirs.length - 1);
-      for (const dir of dirs) {
-        const line = svgEl("line", { x1: X0, x2: X1, y1: laneY(dir), y2: laneY(dir), class: "atlas-lane" });
-        const label = svgEl("text", { x: X0, y: laneY(dir) - 6, class: "atlas-lane-label" });
-        label.textContent = dir === "." ? tr("Project root", "项目根目录") : dir; fig.append(line, label); }
-      // A file sits on its folder's lane at its first touch; neighbours in a lane stagger a little so they
-      // do not land on the same point (ponytail: a fixed offset, not a layout search; upgrade if it crowds).
-      const placed = [], pos = new Map(), inLane = new Map(), labelAt = [];
-      for (const node of nodes) {
-        const seen = inLane.get(node.dir) || 0; inLane.set(node.dir, seen + 1);
-        const x = xOf(node.first), y = Math.min(H - 18, Math.max(16, laneY(node.dir) + ((seen % 5) - 2) * 6));
-        const g = svgEl("g", { class: "atlas-node", tabindex: "0", role: "button" });
-        const r = 4 + Math.min(8, Math.sqrt(node.count) * 2.4);
-        const title = svgEl("title");
-        title.textContent = `${node.path} · ${node.count}×`;
-        const circle = svgEl("circle", { cx: x, cy: y, r: r.toFixed(1) });
-        g.append(title, circle);
-        // Neighbouring labels would collide at reading size: the earlier one wins, the rest keep tooltips.
-        if (nodes.length <= 36 && !labelAt.some(([lx, ly]) => Math.abs(lx - x) < 38 && Math.abs(ly - y) < 13)) {
-          labelAt.push([x, y]);
-          const t = svgEl("text", { x: Math.min(W - 34, Math.max(34, x)), y: y + 3,
-            class: "atlas-label", "text-anchor": "middle" });
-          t.textContent = node.name; g.append(t); }
-        const named = dated ? new Date(node.first * 1000).toLocaleString(undefined,
-          { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "";
-        g.setAttribute("aria-label", `${node.path}, ${node.count} touches${named ? ", first " + named : ""}`);
-        g.dataset.path = node.path;
-        const openIt = () => previewFile(sid, node.path);
+        for (const [k, v] of Object.entries(attrs)) if (v != null) n.setAttribute(k, v); return n; };
+      const meta = project.project || project;
+      const source = el("p", "ndstg-source",
+        tr(meta.label_en || project.label_en || "Demo data (NDSTG v4.0)",
+          meta.label_zh || project.label_zh || "演示数据（NDSTG v4.0）"));
+      // chapter / scene navigation: scenes may appear under two chapters (partition by source
+      // chapter); buttons are tracked per scene_id as an array so every copy highlights.
+      // Choosing a scene bounds the cursor to its tick_range (drag/play clamp) — see design.
+      const skipped = [];
+      const nav = el("div", "ndstg-nav"), sceneBtns = new Map();
+      let chosenScene = null;
+      const clampCursor = () => {
+        if (chosenScene && ndstgValidRange(chosenScene.tick_range))
+          cursor = Math.min(chosenScene.tick_range[1], Math.max(chosenScene.tick_range[0], cursor));
+        cursor = Math.min(maxTick, Math.max(minTick, cursor));
+      };
+      for (const ch of chapters) {
+        nav.append(el("h4", "ndstg-chapter", `${ch.chapter_id} ${ch.title || ""}`.trim()));
+        for (const sceneId of ch.scene_ids || []) {
+          const sc = scenes.find((x) => x.scene_id === sceneId);
+          if (!sc) { skipped.push(`${ch.chapter_id || "?"}: ${sceneId}`); continue; }
+          if (!ndstgValidRange(sc.tick_range)) { skipped.push(`${sceneId}（tick_range 无效）`); continue; }
+          const b = button(sc.title || sc.scene_id, () => {
+            chosenScene = sc; cursor = sc.tick_range[0]; draw();
+          }, "ndstg-scene-btn");
+          b.dataset.scene = sc.scene_id;
+          if (!sceneBtns.has(sc.scene_id)) sceneBtns.set(sc.scene_id, []);
+          sceneBtns.get(sc.scene_id).push(b); nav.append(b);
+        }
+      }
+      for (const e of project.edges || []) {
+        const known = (id) => project.entities.some((x) => x.entity_id === id);
+        if (!known(e.source_id) || !known(e.target_id)) skipped.push(`${e.edge_id}（端点缺失）`);
+      }
+      for (const e of project.entities) for (const st of e.state_timeline || [])
+        if (!Number.isFinite(st.tick)) skipped.push(`${e.entity_id}（状态点 tick 无效）`);
+      if (skipped.length) nav.append(el("p", "ndstg-skipped",
+        tr(`Skipped: ${skipped.join("、")}`, `跳过：${skipped.join("、")}`)));
+      const sceneInfo = el("div", "ndstg-scene-info");
+      // spatial graph: edges first (under nodes), node shape/colour from viz fields
+      const fig = svgEl("svg", { viewBox: `0 0 ${NDSTG_W} ${NDSTG_H}`, class: "ndstg-svg", role: "group",
+        "aria-label": tr("Narrative spacetime graph", "叙事时空图谱") });
+      const pos = ndstgLayout(project.entities);
+      const edgeEls = new Map();
+      for (const edge of project.edges || []) {
+        const line = svgEl("line", { class: `ndstg-edge ndstg-edge-${edge.edge_category}`,
+          stroke: edge.viz_edge?.color || "#9aa5b1", "stroke-width": edge.viz_edge?.width || 1.5,
+          "stroke-dasharray": edge.viz_edge?.dash || "none", "data-edge": edge.edge_id });
+        edgeEls.set(edge.edge_id, line); fig.append(line);
+      }
+      const shapeFor = (entity, x, y) => {
+        const size = entity.viz_base?.size || 10;
+        const shape = entity.viz_base?.shape
+          || { character: "circle", location: "round_rect" }[entity.entity_type] || "hexagon";
+        if (shape === "round_rect") return { el: svgEl("rect", { class: "ndstg-shape",
+          x: x - size * 1.2, y: y - size * 0.75, width: size * 2.4, height: size * 1.5, rx: 6 }), size };
+        if (shape === "hexagon") { const pts = [...Array(6)].map((_, i) => {
+          const a = Math.PI / 3 * i + Math.PI / 6;
+          return `${(x + size * Math.cos(a)).toFixed(1)},${(y + size * Math.sin(a)).toFixed(1)}`; }).join(" ");
+          return { el: svgEl("polygon", { class: "ndstg-shape", points: pts }), size }; }
+        return { el: svgEl("circle", { class: "ndstg-shape", cx: x, cy: y, r: size }), size };
+      };
+      const nodeEls = new Map();
+      for (const entity of project.entities) {
+        const { x, y } = pos.get(entity.entity_id);
+        const g = svgEl("g", { class: "ndstg-node", tabindex: "0", role: "button", "data-id": entity.entity_id });
+        const { el: shape, size } = shapeFor(entity, x, y);
+        const nodeName = entity.canonical_name || entity.entity_id;
+        const title = svgEl("title"); title.textContent = nodeName;
+        const label = svgEl("text", { x, y: y + size + 13, class: "ndstg-label", "text-anchor": "middle" });
+        label.textContent = nodeName;
+        g.append(title, shape, label);
+        g.setAttribute("aria-label", nodeName);
+        const openIt = () => openDetail(entity);
         g.addEventListener("click", openIt);
         g.addEventListener("keydown", (e) => {
-          if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openIt(); } });
+          if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openIt(); }
+          else if (e.key === "Escape") closeDetail(); });
         fig.append(g);
-        const item = { node, el: g }; placed.push(item); pos.set(node.path, { ...item, x, y });
+        nodeEls.set(entity.entity_id, { g, shape, entity });
       }
-      const edgeEls = edges.slice(0, 80).map((edge) => {
-        const A = pos.get(edge.a), B = pos.get(edge.b);
-        const path = svgEl("path", { d: `M ${A.x} ${A.y} Q ${(A.x + B.x) / 2} ${(A.y + B.y) / 2 - 16} ${B.x} ${B.y}`,
-          class: "atlas-edge", "stroke-width": (1 + Math.min(edge.weight, 4) * 0.5).toFixed(1) });
-        fig.prepend(path);
-        return { edge, el: path };
-      });
-      const cursorLine = svgEl("line", { y1: 8, y2: H - 8, class: "atlas-cursor" });
-      fig.append(cursorLine);
-      let cursor = end, raf = 0, lastTs = 0, playing = false;
-      const fmt = (t) => dated ? new Date(t * 1000).toLocaleString(undefined,
-        { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "";
-      const readout = el("output", "atlas-readout");
-      const range = el("input", "atlas-range");
-      range.type = "range"; range.min = "0"; range.max = "1000"; range.value = "1000";
-      range.setAttribute("aria-label", tr("Time", "时间"));
-      if (!span) range.disabled = true;
-      function draw() {
-        const winStart = cursor - Math.max(span * 0.08, 1);
-        let visible = 0, touched = 0;
-        for (const { node, el: g } of placed) {
-          const seen = node.first <= cursor;
-          if (seen) visible++;
-          touched += node.times.filter((t) => t <= cursor).length;
-          g.classList.toggle("before", !seen);
-          g.classList.toggle("active", seen && node.times.some((t) => t >= winStart && t <= cursor));
-        }
-        for (const { edge, el: p } of edgeEls) {
-          const seen = pos.get(edge.a).node.first <= cursor && pos.get(edge.b).node.first <= cursor;
-          p.classList.toggle("before", !seen);
-          p.classList.toggle("active", seen && edge.times.some((t) => t >= winStart && t <= cursor));
-        }
-        cursorLine.setAttribute("x1", xOf(cursor)); cursorLine.setAttribute("x2", xOf(cursor));
-        cursorLine.style.display = dated ? "" : "none";
-        if (span) range.value = String(Math.round((cursor - start) / span * 1000));
-        readout.textContent = [fmt(cursor),
-          tr(`${visible} of ${nodes.length} files`, `已出现 ${visible}/${nodes.length} 个文件`),
-          tr(`${touched} touches`, `${touched} 次触达`)].filter(Boolean).join(" · ");
+      // node detail (read-only; never a file preview)
+      const detail = el("div", "ndstg-detail"); detail.hidden = true; detail.tabIndex = -1;
+      detail.setAttribute("aria-label", tr("Entity details", "实体详情"));
+      const detailBody = el("div", "ndstg-detail-body");
+      const closeBtn = button(tr("Close", "关闭"), () => closeDetail(), "ndstg-close");
+      const detailHead = el("div", "ndstg-detail-head");
+      detailHead.append(detailBody, closeBtn);
+      detail.append(detailHead);
+      detail.addEventListener("keydown", (e) => { if (e.key === "Escape") closeDetail(); });
+      function kvList(titleText, attrs) {
+        if (!attrs || !Object.keys(attrs).length) return null;
+        const dl = el("dl", "ndstg-kv"), head = el("h5", "", titleText);
+        for (const [k, v] of Object.entries(attrs)) { dl.append(el("dt", "", k), el("dd", "", String(v))); }
+        const box = el("div", ""); box.append(head, dl); return box;
       }
-      function stopPlay() { playing = false; cancelAnimationFrame(raf);
+      function renderDetail() {
+        const entity = project.entities.find((e) => e.entity_id === selectedId);
+        if (!entity) return;
+        const state = ndstgStateAt(entity, cursor);
+        const entName = entity.canonical_name || entity.entity_id;
+        const pieces = [
+          el("h4", "ndstg-detail-name", entName),
+          el("p", "ndstg-detail-sub", [entity.entity_type,
+            (entity.aliases || []).length ? tr("Aliases", "别称") + ": " + entity.aliases.join("、") : "",
+            state?.viz_state?.status_tag || ""].filter(Boolean).join(" · "))];
+        if (state) {
+          if (state.change_summary) pieces.push(el("p", "ndstg-detail-summary", state.change_summary));
+          for (const box of [kvList(tr("Type attributes", "类型属性"), state.type_attrs),
+            kvList(tr("Custom attributes", "自定义属性"), state.custom_attrs)]) if (box) pieces.push(box);
+          const sc = scenes.find((s) => s.scene_id === state.scene_id);
+          pieces.push(el("p", "ndstg-detail-meta", [
+            sc ? `${tr("Scene", "场景")}: ${sc.title || sc.scene_id}` : "",
+            state.location_id ? `${tr("Location", "地点")}: ${nameOf(state.location_id)}` : ""]
+            .filter(Boolean).join(" · ")));
+          if (state.optional_layers) for (const [key, val] of Object.entries(state.optional_layers)) {
+            const flat = val && typeof val === "object"
+              ? (Array.isArray(val) ? JSON.stringify(val)
+                : Object.entries(val).map(([k, v]) => `${k}: ${typeof v === "object"
+                  ? JSON.stringify(v) : v}`).join("；"))
+              : String(val);
+            pieces.push(el("h5", "", key), el("p", "ndstg-layer", flat));
+          }
+        } else pieces.push(el("p", "", (entity.state_timeline || []).some((x) => Number.isFinite(x.tick))
+          ? tr("Not yet appearing at this tick.", "在该 Tick 尚未登场。")
+          : tr("No recorded states for this entity.", "该实体尚无记录状态。")));
+        const rel = el("div", "ndstg-relations");
+        const mine = (project.edges || []).filter((e) => e.source_id === entity.entity_id
+          || e.target_id === entity.entity_id);
+        if (mine.length) {
+          rel.append(el("h5", "", tr("Related edges", "相关边")));
+          let shown = 0;
+          for (const e of mine) {
+            const st = ndstgEdgeAt(e, cursor);
+            if (!st) continue;
+            shown++;
+            const peer = nameOf(e.source_id === entity.entity_id ? e.target_id : e.source_id);
+            rel.append(el("p", "ndstg-relation", `${peer} · ${st.relation_type || ""} — ${st.factual_detail || ""}`));
+          }
+          if (!shown) rel.append(el("p", "ndstg-relation-none",
+            tr("No related edges have appeared by this tick.", "截至该 Tick 尚无相关边。")));
+          pieces.push(rel);
+        }
+        detailBody.replaceChildren(...pieces);
+      }
+      function openDetail(entity) {
+        selectedId = entity.entity_id; renderDetail(); detail.hidden = false;
+        for (const { g } of nodeEls.values()) g.classList.toggle("selected", g.dataset.id === selectedId);
+        closeBtn.focus({ preventScroll: true });
+      }
+      function closeDetail() {
+        selectedId = null; detail.hidden = true;
+        for (const { g } of nodeEls.values()) g.classList.remove("selected");
+      }
+      // controls: tick range + play/pause (the old Atlas replay pattern, tick units now)
+      const readout = el("output", "ndstg-readout");
+      const range = el("input", "ndstg-range");
+      range.type = "range"; range.min = "1"; range.max = String(maxTick);
+      range.step = "1"; range.value = String(cursor);
+      range.setAttribute("aria-label", tr("Tick", "时间节点"));
+      const summary = el("p", "ndstg-summary");
+      function stopPlay() { playing = false; clearInterval(timer); timer = 0;
         play.textContent = tr("Play", "播放"); play.setAttribute("aria-pressed", "false"); }
-      function step(ts) {
-        if (!playing || !active(body)) { stopPlay(); return; }
-        if (lastTs) cursor += (ts - lastTs) / 1000 * (span / 6);
-        lastTs = ts;
-        if (cursor >= end) { cursor = end; draw(); stopPlay(); return; }
-        draw(); raf = requestAnimationFrame(step);
-      }
       function togglePlay() {
         if (playing) { stopPlay(); return; }
-        if (!span) return;
-        if (cursor >= end) cursor = start;
-        playing = true; lastTs = 0;
-        play.textContent = tr("Pause", "暂停"); play.setAttribute("aria-pressed", "true");
-        raf = requestAnimationFrame(step);
+        clampCursor();
+        const hi = chosenScene && ndstgValidRange(chosenScene.tick_range) ? chosenScene.tick_range[1] : maxTick;
+        if (cursor >= hi) cursor = chosenScene && ndstgValidRange(chosenScene.tick_range)
+          ? chosenScene.tick_range[0] : minTick;
+        playing = true; play.textContent = tr("Pause", "暂停"); play.setAttribute("aria-pressed", "true");
+        timer = setInterval(() => {
+          try {
+            if (!active(body)) { stopPlay(); return; }
+            cursor++;
+            clampCursor();
+            const end = chosenScene && ndstgValidRange(chosenScene.tick_range)
+              ? chosenScene.tick_range[1] : maxTick;
+            if (cursor >= end) { cursor = end; draw(); stopPlay(); return; }
+            draw();
+          } catch (err) {
+            stopPlay();
+            if (!body.querySelector(".ndstg-play-error")) {
+              const note = el("p", "ndstg-play-error wb-error",
+                tr("Playback stopped: ", "播放已停止：") + (err?.message || String(err)));
+              controls.after(note);
+            }
+          }
+        }, 700);
       }
       const play = button(tr("Play", "播放"), togglePlay);
       play.setAttribute("aria-pressed", "false");
-      range.addEventListener("input", () => { stopPlay();
-        cursor = span ? start + span * Number(range.value) / 1000 : end; draw(); });
-      const controls = el("div", "atlas-controls");
+      range.addEventListener("input", () => { stopPlay(); cursor = Number(range.value); clampCursor(); draw(); });
+      const controls = el("div", "ndstg-controls");
       controls.append(play, range, readout);
-      const axis = el("div", "atlas-axis");
-      if (dated) axis.append(el("span", "", fmt(start)), el("span", "", fmt(end)));
-      const list = el("div", "atlas-list");
-      for (const node of [...nodes].sort((a, b) => b.last - a.last).slice(0, 12)) {
-        const row = button("", () => previewFile(sid, node.path), "atlas-row");
-        row.title = node.path;
-        row.append(el("span", "atlas-path", node.path),
-          el("span", "atlas-count", tr(`${node.count} touches`, `${node.count} 次触达`)));
-        list.append(row);
+      // legend: only types/categories actually present in the data
+      const legend = el("div", "ndstg-legend");
+      const typeLabel = { character: tr("Character", "角色"), location: tr("Location", "地点"),
+        faction_or_rule: tr("Faction / rule", "势力 / 规则"), item: tr("Item", "物品") };
+      for (const t of [...new Set(project.entities.map((e) => e.entity_type))]) {
+        const chip = el("span", "ndstg-legend-item");
+        const dot = el("span", "ndstg-dot"); dot.style.background = ndstgTypeColor[t] || "#888";
+        chip.append(dot, document.createTextNode(typeLabel[t] || t)); legend.append(chip);
       }
-      if (nodes.length > 12) list.append(text(tr(`… and ${nodes.length - 12} more files`,
-        `…还有 ${nodes.length - 12} 个文件`)));
-      const intro = text(tr("Folder lanes over time; a line joins files touched in the same turn. "
-        + "Click a point to open it.", "文件夹泳道随时间变化；连线表示同一回合触达的文件。点击圆点打开文件。"));
-      body.append(intro, fig, controls, axis, list);
+      const edgeLabel = { spatial_topology: tr("Spatial topology", "空间拓扑"),
+        entity_interaction: tr("Interaction", "实体互动") };
+      for (const c of [...new Set((project.edges || []).map((e) => e.edge_category))]) {
+        const chip = el("span", "ndstg-legend-item ndstg-legend-edge");
+        chip.dataset.category = c; chip.append(document.createTextNode(edgeLabel[c] || c)); legend.append(chip);
+      }
+      // entity list (keyboard-friendly twin of the graph nodes)
+      const list = el("div", "ndstg-list"), rowEls = new Map();
+      for (const entity of project.entities) {
+        const row = button("", () => openDetail(entity), "ndstg-row");
+        row.dataset.id = entity.entity_id;
+        row.append(el("span", "ndstg-row-name", entity.canonical_name || entity.entity_id),
+          el("span", "ndstg-row-tag", ""));
+        rowEls.set(entity.entity_id, row); list.append(row);
+      }
+      function draw() {
+        const vis = ndstgVisible(project, cursor);
+        for (const [id, { g, shape, entity }] of nodeEls) {
+          const node = vis.byId.get(id);
+          g.style.display = node ? "" : "none";
+          if (node) {
+            shape.setAttribute("fill", node.state.viz_state?.color || ndstgTypeColor[entity.entity_type] || "#888");
+            g.classList.toggle("faded", node.faded);
+          }
+        }
+        for (const { edge, faded } of vis.edges) {
+          const line = edgeEls.get(edge.edge_id), A = pos.get(edge.source_id), B = pos.get(edge.target_id);
+          line.setAttribute("x1", A.x); line.setAttribute("y1", A.y);
+          line.setAttribute("x2", B.x); line.setAttribute("y2", B.y);
+          line.style.display = ""; line.classList.toggle("faded", faded);
+        }
+        for (const [id, line] of edgeEls)
+          if (!vis.edges.some((e) => e.edge.edge_id === id)) line.style.display = "none";
+        const sc = ndstgSceneAt(project, cursor);
+        for (const [sceneId, btns] of sceneBtns)
+          for (const b of btns) b.classList.toggle("on", !!sc && sceneId === sc.scene_id);
+        if (sc) {
+          const nt = sc.narrative_time || {};
+          sceneInfo.replaceChildren(
+            el("h4", "", sc.title || sc.scene_id),
+            el("p", "ndstg-scene-meta", [nt.expression, nt.time_relation, nt.time_flow].filter(Boolean).join(" · ")),
+            el("p", "", `${tr("Primary location", "主地点")}: ${nameOf(sc.primary_location_id)}`),
+            el("p", "", sc.factual_summary || ""),
+            el("p", "", `${tr("Participants", "参与者")}: ${(sc.participant_ids || []).map(nameOf).join("、")}`));
+        } else sceneInfo.replaceChildren();
+        const tickRec = ticks.find((t) => t.tick === cursor);
+        readout.textContent = [sc?.title || sc?.scene_id || "", sc?.narrative_time?.expression || "",
+          `Tick ${cursor}`].filter(Boolean).join(" · ");
+        summary.textContent = tickRec?.summary || "";
+        if (String(range.value) !== String(cursor)) range.value = String(cursor);
+        for (const [id, row] of rowEls) {
+          const node = vis.byId.get(id);
+          row.classList.toggle("before", !node);
+          row.classList.toggle("faded", !!node?.faded);
+          row.classList.toggle("selected", id === selectedId);
+          const tag = row.querySelector(".ndstg-row-tag");
+          if (tag) tag.textContent = node?.state?.viz_state?.status_tag || "";
+        }
+        if (selectedId && !detail.hidden) renderDetail();
+      }
+      body.append(source, nav, fig, controls, summary, sceneInfo, detail, legend, list);
+      const cleanup = () => { stopPlay(); observer.disconnect(); };
+      const observer = new MutationObserver(() => { if (!body.isConnected) cleanup(); });
+      observer.observe(document.body, { childList: true, subtree: true });
+      const detachTimer = setInterval(() => {
+        if (!body.isConnected) { cleanup(); clearInterval(detachTimer); }
+      }, 1000);
       draw();
     },
     async tasks(body) {
@@ -2768,7 +2955,7 @@
         const title = { new: tr("New conversation", "新建会话"), switcher: tr("Go anywhere", "快速跳转"),
           settings: tr("Settings", "设置"), sidebar: tr("Show or hide the sidebar", "显示或隐藏侧边栏"),
           terminal: tr("Terminal", "终端"), panel: tr("Side panel", "侧边面板"), files: tr("Files", "文件"),
-          git: "Git", atlas: tr("Atlas", "时空图谱"), tasks: tr("Activity", "活动"),
+          git: "Git", atlas: tr("Spacetime Atlas", "时空图谱"), tasks: tr("Activity", "活动"),
           health: tr("About", "关于") }[id] || label(id);
         const bind = button(pretty(bindings[id] || fallback), () => {
           bind.textContent = tr("Press keys…", "请按键…");
@@ -2908,7 +3095,8 @@
     if (adding === "advanced") modelsView.advanced = "active";     // the default connection's full editor
     else if (adding) modelsView.adding = adding;
   };
-  window.freehandWorkbench = { open, render, feedback, editor, atlasData, resetModels, selected: () => selected,
+  window.freehandWorkbench = { open, render, feedback, editor, ndstgStateAt, ndstgEdgeAt,
+    ndstgSceneAt, ndstgValidRange, ndstgLayout, ndstgVisible, resetModels, selected: () => selected,
     actions: () => sections.map((s) => ({
       label: label(s[0]), detail: settingsTab[s[0]] ? tr("Settings", "设置") : tr("Side panel", "侧边面板"),
       run: () => open(s[0]),

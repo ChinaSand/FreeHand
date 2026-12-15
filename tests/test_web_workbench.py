@@ -55,49 +55,187 @@ def test_workbench_panels_file_csv_git_and_safe_review(client, chrome_page):
     assert not chrome_page.exceptions
 
 
-def test_atlas_replays_file_activity_over_time(client, chrome_page):
+def test_atlas_is_the_ndstg_spacetime_graph(client, chrome_page):
     sid = create(client)
     start(chrome_page, client, sid)
+    probe = chrome_page.eval("""
+      (() => { const d = window.freehandNdstgDemo, W = window.freehandWorkbench;
+        const g = d.entities.find((e) => e.entity_id === 'ENT_GAOYANG');
+        const li = d.entities.find((e) => e.entity_id === 'ENT_LIWEIWEI');
+        const vis1 = W.ndstgVisible(d, 1), vis10 = W.ndstgVisible(d, 10), vis20 = W.ndstgVisible(d, 20);
+        const layout = W.ndstgLayout([{entity_id:'A', viz_base:{}},
+          {entity_id:'B', viz_base:{canvas_pos:{x:0.9,y:0.5}}}]);
+        const rev = W.ndstgLayout([{entity_id:'B', viz_base:{canvas_pos:{x:0.9,y:0.5}}},
+          {entity_id:'A', viz_base:{}}]);
+        return {ticks: d.ticks.length, scenes: d.scenes.length, entities: d.entities.length,
+          edges: d.edges.length, g1: W.ndstgStateAt(g, 1)?.viz_state?.status_tag,
+          g2tick: W.ndstgStateAt(g, 2)?.tick, g5luck: W.ndstgStateAt(g, 5)?.custom_attrs?.luck_points,
+          liBefore: W.ndstgStateAt(li, 2), liAt5: W.ndstgStateAt(li, 5)?.viz_state?.status_tag,
+          liFaded20: vis20.byId.get('ENT_LIWEIWEI')?.faded,
+          v1nodes: vis1.nodes.map((n) => n.entity.entity_id).sort(),
+          v10faded: vis10.edges.filter((e) => e.faded).map((e) => e.edge.edge_id).sort(),
+          v10live: vis10.edges.filter((e) => !e.faded).map((e) => e.edge.edge_id).sort(),
+          v20edges: vis20.edges.length,
+          sceneAt10: W.ndstgSceneAt(d, 10)?.scene_id,
+          layoutB: layout.get('B'), layoutBrev: rev.get('B'), layoutA: layout.get('A')}; })()""")
+    assert probe["ticks"] == 20 and probe["scenes"] == 12
+    assert probe["entities"] == 20 and probe["edges"] == 17
+    assert probe["g1"] == "普通人" and probe["g2tick"] == 2 and probe["g5luck"] == 3
+    assert probe["liBefore"] is None and probe["liAt5"] == "已死亡" and probe["liFaded20"] is True
+    assert probe["v1nodes"] == ["ENT_GAOYANG", "ENT_PATIENT", "LOC_NIGHT_ROAD"]
+    assert probe["v10live"] == ["EDGE_INT_003", "EDGE_INT_004", "EDGE_INT_005", "EDGE_INT_007"]
+    assert probe["v10faded"] == ["EDGE_INT_001", "EDGE_INT_002", "EDGE_SPATIAL_001"]
+    assert probe["v20edges"] == 17
+    assert probe["sceneAt10"] == "SC_0006"
+    assert probe["layoutB"] == probe["layoutBrev"] and probe["layoutB"]["x"] > 550   # honoured, order-free
+    assert probe["layoutA"]["x"] < 640
+
     chrome_page.eval("freehandPanels.openPanel('atlas')")
-    chrome_page.wait_for("Boolean(document.querySelector('.atlas-svg')) === false "
-                         "&& Boolean(document.querySelector('.panel-empty'))")
-    agent = client.hub.controller(sid).agent
-    agent.journal("user", text="first change", ts=1732500000.0)
-    agent.journal("changes", ts=1732500000.0, files=[{"status": "M", "path": "src/a.py"},
-                                                      {"status": "M", "path": "src/b.py"}])
-    agent.journal("turn_end", status="done", summary="", ts=1732500002.0)
-    agent.journal("user", text="second change", ts=1732503600.0)
-    agent.journal("changes", ts=1732503600.0, files=[{"status": "M", "path": "src/b.py"},
-                                                      {"status": "A", "path": "docs/c.md"}])
-    agent.journal("turn_end", status="done", summary="", ts=1732503602.0)
-    # the pure builder: patch headers count as touches, and files changed in one turn are linked
-    data = chrome_page.eval("freehandWorkbench.atlasData(["
-                            "{type:'user', n:0, at:100, text:'x'}, "
-                            "{type:'tool', name:'apply_patch', at:110, "
-                            " args:{patch:'*** Update File: src/z.py'}}, "
-                            "{type:'changes', files:[{status:'M', path:'src/a.py'}, {status:'M', path:'src/z.py'}]}, "
-                            "{type:'user', n:1, at:200, text:'y'}, "
-                            "{type:'changes', files:[{status:'M', path:'src/a.py'}]}])")
-    assert {n["path"]: n["count"] for n in data["nodes"]} == {"src/a.py": 2, "src/z.py": 2}
-    assert data["touches"] == 4 and data["start"] == 110 and data["end"] == 200
-    assert [(e["a"], e["b"], e["weight"]) for e in data["edges"]] == [("src/a.py", "src/z.py", 1)]
-    chrome_page.eval("freehandWorkbench.open('atlas')")
-    chrome_page.wait_for("document.querySelectorAll('.atlas-node').length === 3")
-    assert chrome_page.eval("document.querySelector('.drawer-tabs button.on').textContent") == "Atlas"
-    assert chrome_page.eval("[...document.querySelectorAll('.atlas-node')].map((g) => g.dataset.path).sort()") \
-        == ["docs/c.md", "src/a.py", "src/b.py"]
-    assert chrome_page.eval("document.querySelectorAll('.atlas-edge').length") == 2
-    assert "3 of 3 files" in chrome_page.eval("document.querySelector('.atlas-readout').textContent")
-    # the slider rewinds time: the second turn's new file is not there yet, the shared one is
-    chrome_page.eval("(() => { const r = document.querySelector('.atlas-range'); r.value = '0'; "
+    chrome_page.wait_for("document.querySelectorAll('.ndstg-node').length === 20")
+    assert chrome_page.eval("document.querySelector('.drawer-tabs button.on').textContent") \
+        == "Spacetime Atlas"
+    # exact provenance label (locale en in this browser profile)
+    assert chrome_page.eval("document.querySelector('.ndstg-source').textContent") \
+        == "Demo data: extracted from 《异兽迷城》 chapters 1-10, per NDSTG v4.0 Schema"
+    # legend: exactly the present types/categories, no item
+    legend = chrome_page.eval("[...document.querySelectorAll('.ndstg-legend-item')].map((s) => s.textContent.trim())")
+    assert set(legend) == {"Character", "Location", "Faction / rule",
+                           "Spatial topology", "Interaction"}
+    assert "item" not in " ".join(legend).lower()
+    heading_count = chrome_page.eval("document.querySelectorAll('.ndstg-chapter').length")
+    assert heading_count == 10
+    # deduped highlight: SC_0002 appears under CH_0002 and CH_0003 → two buttons, both toggle
+    assert chrome_page.eval("document.querySelectorAll('.ndstg-scene-btn[data-scene=SC_0002]').length") == 2
+    assert chrome_page.eval("document.querySelectorAll('.ndstg-node').length") == 20
+    assert chrome_page.eval("[...document.querySelectorAll('.ndstg-edge')]"
+                            ".filter((l) => l.style.display !== 'none').length") == 17
+    # shapes are not all circles: characters circle, locations rect, rules polygon
+    shapes = chrome_page.eval("""
+      [...document.querySelectorAll('.ndstg-node')].map((g) => {
+        const s = g.querySelector('.ndstg-shape');
+        return s ? s.tagName.toLowerCase() : ''; })""")
+    assert shapes.count("circle") >= 5 and shapes.count("rect") >= 10 and shapes.count("polygon") == 2
+    readout = chrome_page.eval("document.querySelector('.ndstg-readout').textContent")
+    assert "Tick 20" in readout and "粉红酒店" in readout
+    assert readout == "粉红酒店三纸条与狙杀意外 · 步行一小时后至次日清晨6点，粉红酒店501 · Tick 20"
+
+    # rewind to tick 1: exact summary text, only tick-1 entities visible, 李薇薇 DOM-hidden
+    chrome_page.eval("(() => { const r = document.querySelector('.ndstg-range'); r.value = '1'; "
                      "r.dispatchEvent(new Event('input')); })()")
-    chrome_page.wait_for("[...document.querySelectorAll('.atlas-node.before')].length === 1")
-    assert "2 of 3 files" in chrome_page.eval("document.querySelector('.atlas-readout').textContent")
-    # play runs the hour back to the full graph
-    chrome_page.eval("document.querySelector('.atlas-controls button').click()")
-    chrome_page.wait_for("document.querySelector('.atlas-readout').textContent.includes('3 of 3 files')")
-    assert not chrome_page.eval("document.querySelectorAll('.atlas-node.before').length")
+    chrome_page.wait_for("document.querySelector('.ndstg-readout').textContent.includes('Tick 1')")
+    assert chrome_page.eval("[...document.querySelectorAll('.ndstg-node')]"
+                            ".filter((g) => g.style.display !== 'none').length") == 3
+    assert chrome_page.eval("document.querySelector('.ndstg-node[data-id=ENT_LIWEIWEI]').style.display") == "none"
+    assert chrome_page.eval("document.querySelector('.ndstg-summary').textContent") == \
+        "高阳骑车回家途中被逃跑的精神病男人撞翻，对方抓肩警告“到处都是怪物，别相信任何人”，随即被警察当场击毙。"
+    assert "夜路警告与梦回爷爷房" in chrome_page.eval("document.querySelector('.ndstg-readout').textContent")
+
+    # scene SC_0006 bounds the cursor to ticks 10-11 and shows all three narrative-time elements
+    chrome_page.eval("document.querySelector('.ndstg-scene-btn[data-scene=SC_0006]').click()")
+    chrome_page.wait_for("document.querySelector('.ndstg-readout').textContent.includes('Tick 10')")
+    info = chrome_page.eval("document.querySelector('.ndstg-scene-info').textContent")
+    assert "殡仪馆茶水间摊牌" in info and "傍晚7点" in info and "present" in info
+    assert "殡仪馆茶水间" in info and "青灵" in info and "黄琦" in info
+    assert "坦白双重人格" in info
+    live = chrome_page.eval("""
+      [...document.querySelectorAll('.ndstg-edge')]
+        .filter((l) => l.style.display !== 'none' && !l.classList.contains('faded'))
+        .map((l) => l.dataset.edge).sort()""")
+    assert live == ["EDGE_INT_003", "EDGE_INT_004", "EDGE_INT_005", "EDGE_INT_007"]
+    # dragging past the scene end clamps back inside 10-11
+    chrome_page.eval("(() => { const r = document.querySelector('.ndstg-range'); r.value = '20'; "
+                     "r.dispatchEvent(new Event('input')); })()")
+    assert "Tick 11" in chrome_page.eval("document.querySelector('.ndstg-readout').textContent")
+
+    # play from the scene end stops at the scene end; button + aria reset
+    chrome_page.eval("document.querySelector('.ndstg-controls button').click()")
+    chrome_page.wait_for("document.querySelector('.ndstg-controls button').textContent.includes('Play') "
+                         "&& document.querySelector('.ndstg-controls button').getAttribute('aria-pressed') === 'false'")
+    assert "Tick 11" in chrome_page.eval("document.querySelector('.ndstg-readout').textContent")
+    # toggle off mid-play
+    chrome_page.eval("document.querySelector('.ndstg-controls button').click()")
+    chrome_page.wait_for("document.querySelector('.ndstg-controls button').getAttribute('aria-pressed') === 'true'")
+    chrome_page.eval("document.querySelector('.ndstg-controls button').click()")
+    chrome_page.wait_for("document.querySelector('.ndstg-controls button').getAttribute('aria-pressed') === 'false'")
+
+    # node detail at tick 20 (full graph): 高阳 end-of-arc state + relations present by then
+    chrome_page.eval("document.querySelector('.ndstg-node[data-id=ENT_HUANGQI]')"
+                     ".dispatchEvent(new MouseEvent('click', {bubbles:true}))")
+    chrome_page.wait_for("!document.querySelector('.ndstg-detail').hidden")
+    assert "黄琦" in chrome_page.eval("document.querySelector('.ndstg-detail-body').textContent")
+    # 李薇薇 is faded in the DOM at tick 20 (regression: hide-vs-fade must fail loudly)
+    chrome_page.eval("(() => { const r = document.querySelector('.ndstg-range'); r.value = '20'; "
+                     "r.dispatchEvent(new Event('input')); })()")
+    # scene bound still active after range drag to 20? range was clamped to 11; release by picking SC_0012
+    chrome_page.eval("document.querySelector('.ndstg-scene-btn[data-scene=SC_0012]').click()")
+    chrome_page.wait_for("document.querySelector('.ndstg-readout').textContent.includes('Tick 19')")
+    chrome_page.eval("(() => { const r = document.querySelector('.ndstg-range'); r.value = '20'; "
+                     "r.dispatchEvent(new Event('input')); })()")
+    chrome_page.wait_for("document.querySelector('.ndstg-readout').textContent.includes('Tick 20')")
+    assert chrome_page.eval("document.querySelector('.ndstg-node[data-id=ENT_LIWEIWEI]')"
+                            ".classList.contains('faded')")
+    assert chrome_page.eval("document.querySelector('.ndstg-node[data-id=ENT_LIWEIWEI]').style.display") == ""
+
+    # 高阳 detail at tick 5 (spec tick): pick SC_0002 (start 3), drag to 5
+    chrome_page.eval("document.querySelector('.ndstg-scene-btn[data-scene=SC_0002]').click()")
+    chrome_page.wait_for("document.querySelector('.ndstg-readout').textContent.includes('Tick 3')")
+    chrome_page.eval("(() => { const r = document.querySelector('.ndstg-range'); r.value = '5'; "
+                     "r.dispatchEvent(new Event('input')); })()")
+    chrome_page.wait_for("document.querySelector('.ndstg-readout').textContent.includes('Tick 5')")
+    chrome_page.eval("document.querySelector('.ndstg-node[data-id=ENT_GAOYANG]')"
+                     ".dispatchEvent(new MouseEvent('click', {bubbles:true}))")
+    chrome_page.wait_for("!document.querySelector('.ndstg-detail').hidden")
+    detail = chrome_page.eval("document.querySelector('.ndstg-detail-body').textContent")
+    assert "高阳" in detail and "觉醒者" in detail
+    assert "幸运" in detail or "六角星" in detail            # system-activation summary
+    assert "阳阳" in detail                                  # alias
+    assert "李薇薇" in detail and "袭击" in detail          # relation present at tick 5
+    assert "3" in detail                                     # luck_points = 3 rendered
+    assert not chrome_page.eval("Boolean(document.querySelector('.preview-frame, .file-row'))")
+    assert chrome_page.eval("Boolean(document.querySelector('.ndstg-svg'))")
+    # Esc closes detail
+    chrome_page.eval("document.querySelector('.ndstg-detail')"
+                     ".dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', bubbles:true}))")
+    chrome_page.wait_for("document.querySelector('.ndstg-detail').hidden")
+    # keyboard Enter on a node + focusability; row click opens detail
+    assert chrome_page.eval("document.querySelector('.ndstg-node[data-id=ENT_PATIENT]')"
+                            ".getAttribute('tabindex')") == "0"
+    chrome_page.eval("""
+      (() => { const n = document.querySelector('.ndstg-node[data-id=ENT_PATIENT]');
+        n.focus();
+        n.dispatchEvent(new KeyboardEvent('keydown', {key:'Enter', bubbles:true})); })()""")
+    chrome_page.wait_for("!document.querySelector('.ndstg-detail').hidden")
+    pat = chrome_page.eval("document.querySelector('.ndstg-detail-body').textContent")
+    assert "精神病人" in pat and "已击毙" in pat and "generic.epistemic" in pat
+    chrome_page.eval("document.querySelector('.ndstg-detail')"
+                     ".dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', bubbles:true}))")
+    chrome_page.wait_for("document.querySelector('.ndstg-detail').hidden")
+    chrome_page.eval("document.querySelector('.ndstg-row[data-id=ENT_QINGLING]').click()")
+    chrome_page.wait_for("!document.querySelector('.ndstg-detail').hidden")
+    assert "青灵" in chrome_page.eval("document.querySelector('.ndstg-detail-body').textContent")
     assert client.hub.controller(sid).agent.meta["model_calls"] == 0
+    assert not chrome_page.exceptions
+
+
+def test_atlas_opens_with_no_session(client, chrome_page):
+    chrome_page.navigate(server.address(client.httpd, client.hub))
+    chrome_page.wait_for("Boolean(window.freehandWorkbench)")
+    chrome_page.eval("freehandPanels.openPanel('atlas')")
+    chrome_page.wait_for("document.querySelectorAll('.ndstg-node').length === 20")
+    assert chrome_page.eval("document.querySelectorAll('.ndstg-svg').length") == 1
+    assert not chrome_page.exceptions
+
+
+def test_atlas_missing_demo_data_shows_diagnostic(client, chrome_page):
+    sid = create(client)
+    start(chrome_page, client, sid)
+    chrome_page.eval("window.__savedDemo = window.freehandNdstgDemo; delete window.freehandNdstgDemo;")
+    chrome_page.eval("freehandWorkbench.open('atlas')")
+    chrome_page.wait_for("Boolean(document.querySelector('.ndstg-empty'))")
+    assert "did not load" in chrome_page.eval("document.querySelector('.ndstg-empty').textContent") \
+        or "未能加载" in chrome_page.eval("document.querySelector('.ndstg-empty').textContent")
+    assert chrome_page.eval("Boolean(document.querySelector('.ndstg-reload'))")
+    chrome_page.eval("window.freehandNdstgDemo = window.__savedDemo;")
     assert not chrome_page.exceptions
 
 
@@ -234,7 +372,7 @@ def test_overview_commits_shows_the_branch_and_settings_is_one_window(client, ch
     # the side panel's tabs
     chrome_page.eval("freehandPanels.openPanel('git')")
     chrome_page.wait_for("[...document.querySelectorAll('.drawer-tabs button')].map((b) => b.textContent).join() "
-                         "=== 'Changes,Files,Git,Preview,Atlas'")
+                         "=== 'Changes,Files,Git,Preview,Spacetime Atlas'")
     # the workbench's pages are in the settings window, and a question it asks opens over it
     chrome_page.eval("void openSettings('trash')")
     chrome_page.wait_for("Boolean(document.querySelector('dialog.settings .workbench[data-section=trash]'))")
