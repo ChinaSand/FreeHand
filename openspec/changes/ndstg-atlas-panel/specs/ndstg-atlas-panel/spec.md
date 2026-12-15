@@ -23,16 +23,16 @@ never mistaken for session data.
 - **WHEN** the panel loads
 - **THEN** no new unauthenticated enumerable endpoint is consulted for graph data
 
-### Requirement: Chapter and scene navigation slices the graph
+### Requirement: Chapter and scene navigation bounds the cursor
 
-The panel SHALL list chapters and their scenes. Selecting a scene SHALL slice the graph
-to that scene's `tick_range`, move the tick cursor to the scene start, and show the
-scene's `narrative_time` three elements, `primary_location_id` name, `factual_summary`,
-and active participants.
+The panel SHALL list chapters and their scenes. Selecting a scene SHALL bound the tick
+cursor to that scene's `tick_range` (drag and playback clamp inside) at the scene start,
+and show its `narrative_time` three elements, primary location, `factual_summary` and
+participants. Visibility follows lifespan/state carry-forward, not scene membership.
 
 #### Scenario: Scene selected
-- **WHEN** the person selects scene SC_0006 (殡仪馆茶水间摊牌)
-- **THEN** the cursor sits at tick 10, the readout names the scene and its narrative-time expression, and only entities/edges active in ticks 10–11 are non-faded
+- **WHEN** the person selects scene SC_0006 (殡仪馆茶水间摊牌， ticks 10–11)
+- **THEN** the cursor sits at tick 10 and cannot leave ticks 10–11 by dragging or playing, the readout names the scene and its narrative-time expression, and the non-faded edges are exactly those with a state at or before tick 10 whose endpoints are both alive (EDGE_INT_003/004/005/007); 李薇薇 (dead at tick 5) renders faded
 
 #### Scenario: Chapter listing
 - **WHEN** the panel is opened
@@ -52,7 +52,7 @@ name, `narrative_time.expression`, the tick number, and the current tick's `summ
 
 #### Scenario: After a death
 - **WHEN** the cursor is past tick 5
-- **THEN** 李薇薇 renders faded (lifespan ends at tick 5) and the readout no longer counts her as active
+- **THEN** 李薇薇 renders faded with her tick-5 death state (lifespan ends at tick 5, which is also her last state point)
 
 #### Scenario: Play advances then stops at the end
 - **WHEN** Play is pressed
@@ -85,7 +85,7 @@ rows SHALL be focusable; Enter/Space SHALL open; Escape SHALL close the detail.
 
 #### Scenario: Character detail
 - **WHEN** the person activates 高阳 at tick 5
-- **THEN** the detail shows 觉醒者 status tag, the system-activation summary, `custom_attrs.luck_points`, and the 李薇薇→高阳 襲击 edge
+- **THEN** the detail shows the 觉醒者 status tag, the system-activation summary, `custom_attrs.luck_points` = 3, aliases, type attributes, scene/location, and the 李薇薇→高阳 襲击 edge (absent before tick 4)
 
 #### Scenario: Advanced layers only when present
 - **WHEN** the person opens a node whose current state has no `optional_layers`

@@ -289,3 +289,8 @@ dialog.stacked { z-index: 2; }
 .ndstg-row-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ndstg-row-tag { color: var(--faint); flex: none; font-size: 11px; }
 .ndstg-close.btn { flex: none; }
+.ndstg-skipped { font-size: 11px; color: var(--red); margin: 2px 0 6px; }
+.ndstg-empty { display: flex; flex-direction: column; gap: 8px; }
+.ndstg-reload.btn { align-self: flex-start; }
+.ndstg-play-error { font-size: 12px; }
+.ndstg-relation-none { font-size: 12px; color: var(--faint); }

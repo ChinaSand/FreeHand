@@ -1,8 +1,9 @@
-"""NDSTG spacetime panel: shipped demo data integrity + pure slicing helpers + static serving.
+"""NDSTG spacetime panel: shipped demo data integrity + shipped pure helpers + static serving.
 
-Offline only: the demo project is read from `src/freehand/web/ndstg-data.js` (the file the
-browser loads) and the pure helpers are exercised against it in Node when available, else
-reimplemented assertions over the parsed payload. No model API is called.
+Offline only. The demo payload is read from `src/freehand/web/ndstg-data.js`, and every
+slicing assertion calls the *shipped* helpers (`window.freehandWorkbench.ndstgStateAt`
+etc.) by loading `workbench.js` in Node — never a Python reimplementation. Node is
+required: without it these tests fail loudly rather than pass vacuously. No model API.
 """
 from __future__ import annotations
 
@@ -21,14 +22,14 @@ from freehand import server
 
 WEB = Path(server.__file__).parent / "web"
 DATA_JS = WEB / "ndstg-data.js"
+WORKBENCH_JS = WEB / "workbench.js"
 
 
 def load_demo() -> dict:
-    """Parse the shipped demo payload (it is JSON assigned to a window global)."""
+    """Parse the shipped demo payload (JSON assigned to a window global, long strings
+    joined by JS `+` concatenation which the loader collapses)."""
     text = DATA_JS.read_text(encoding="utf-8")
     payload = text.split("window.freehandNdstgDemo = ", 1)[1].rstrip().rstrip(";")
-    # The file wraps long strings with JS `+` concatenation; collapse via JSON-safe join:
-    # strip the concat operators outside strings by evaluating the literal pieces.
     payload = re.sub(r'"\s*\+\s*\n\s*"', "", payload)
     payload = re.sub(r'"\s*\+\s*"', "", payload)
     return json.loads(payload)
@@ -39,9 +40,57 @@ def demo() -> dict:
     return load_demo()
 
 
+def _node() -> str:
+    node = shutil.which("node")
+    assert node, "node is required to exercise the shipped JS helpers (install Node.js)"
+    return node
+
+
+def run_helpers(tmp_path: Path, body: str) -> dict:
+    """Load ndstg-data.js + workbench.js in Node and evaluate `body` (returns JSON)."""
+    script = tmp_path / "helpers-check.js"
+    script.write_text(
+        "global.window = {};\n"
+        # workbench.js is an IIFE over browser globals (state.js provides recall/el/$/icon…);
+        # stub only what it touches at load so the shipped helpers run for real.
+        "const fakeEl = () => ({style: {}, classList: {add(){}, toggle(){}, contains: () => false},"
+        " append(){}, appendChild(){}, prepend(){}, setAttribute(){}, addEventListener(){}, focus(){},"
+        " querySelector: () => null, querySelectorAll: () => [], closest: () => null, remove(){},"
+        " dataset: {}, textContent: '', hidden: false, isConnected: true, tabIndex: 0});\n"
+        "global.document = {documentElement: {lang: 'en', style: {}}, body: fakeEl(),"
+        " querySelector: () => null, querySelectorAll: () => [], getElementById: () => fakeEl(),"
+        " createElement: fakeEl, createElementNS: fakeEl, addEventListener() {},"
+        " removeEventListener() {}, hidden: false, createTextNode: (t) => ({textContent: t})};\n"
+        "global.window.document = global.document;\n"
+        "global.addEventListener = () => {};\nglobal.location = {reload() {}};\n"
+        "global.localStorage = {getItem: () => null, setItem() {}};\n"
+        "global.sessionStorage = global.localStorage;\nglobal.navigator = {userAgent: 'node-test'};\n"
+        "global.innerWidth = 1200; global.innerHeight = 800;\n"
+        # helpers shared with app.js/state.js in the browser, stubbed for load only
+        "global.recall = (_k, dflt) => dflt; global.keep = () => {}; global.guard = (f) => f;\n"
+        "global.el = fakeEl; global.$ = () => fakeEl(); global.icon = () => fakeEl();\n"
+        "global.MOD = 'Ctrl'; global.desktop = null; global.toast = () => {};\n"
+        "global.activityGlyph = () => fakeEl(); global.panelEmpty = () => fakeEl();\n"
+        "global.applyAppearance = () => {};\n"
+        "global.matchMedia = () => ({matches: false, addEventListener() {}});\n"
+        "global.ResizeObserver = class {observe() {} disconnect() {}};\n"
+        "global.MutationObserver = class {observe() {} disconnect() {}};\n"
+        "global.requestAnimationFrame = (f) => 0; global.cancelAnimationFrame = () => {};\n"
+        "global.EventSource = class {}; global.WebSocket = class {};\n"
+        "global.active = () => true;\n"
+        f"require({json.dumps(str(DATA_JS))});\n"
+        "try { require(" + json.dumps(str(WORKBENCH_JS)) + "); } catch (e) { console.error('load:', e.message); }\n"
+        "const W = window.freehandWorkbench, d = window.freehandNdstgDemo;\n"
+        "if (!W || !W.ndstgStateAt) { console.error('helpers missing'); process.exit(2); }\n"
+        + body + "\n", encoding="utf-8")
+    proc = subprocess.run([_node(), str(script)], capture_output=True, text=True, timeout=60)
+    assert proc.returncode == 0, proc.stderr
+    return json.loads(proc.stdout.strip().splitlines()[-1])
+
+
 def test_demo_project_shape_and_provenance(demo):
     assert demo["project"]["source_chapters"] == [1, 10]
-    assert "第1-10章" in demo["project"]["label_zh"]
+    assert demo["project"]["label_zh"] == "演示数据：《异兽迷城》第1-10章原文解构，按 NDSTG v4.0 Schema"
     assert len(demo["chapters"]) == 10
     assert len(demo["scenes"]) == 12
     assert len(demo["ticks"]) == 20
@@ -54,6 +103,7 @@ def test_demo_project_shape_and_provenance(demo):
 
 def test_demo_referential_integrity(demo):
     ids = {e["entity_id"] for e in demo["entities"]}
+    assert "ENT_LIWEIWEI" in ids and "ENT_LIWEIVI" not in ids
     scenes = {s["scene_id"]: s for s in demo["scenes"]}
     for edge in demo["edges"]:
         assert edge["source_id"] in ids and edge["target_id"] in ids, edge["edge_id"]
@@ -62,7 +112,6 @@ def test_demo_referential_integrity(demo):
         assert scene["primary_location_id"] in ids, scene["scene_id"]
         assert set(scene["participant_ids"]) <= ids, scene["scene_id"]
         assert scene["narrative_time"]["expression"]
-        # scene tick_range matches the ticks assigned to it
         assigned = [t["tick"] for t in demo["ticks"] if t["scene_id"] == scene["scene_id"]]
         assert assigned and min(assigned) == scene["tick_range"][0] \
             and max(assigned) == scene["tick_range"][1], scene["scene_id"]
@@ -76,103 +125,89 @@ def test_demo_referential_integrity(demo):
                 assert state["location_id"] in ids, entity["entity_id"]
 
 
-def _state_at(entity: dict, tick: int):
-    if tick < entity["lifespan_ticks"][0]:
-        return None
-    best = None
-    for st in entity["state_timeline"]:
-        if st["tick"] <= tick and (best is None or st["tick"] > best["tick"]):
-            best = st
-    return best
+def test_tick_state_correspondence_both_ways(demo):
+    """Every tick's changed_* claims have state points, and every state point is claimed."""
+    states = {(s["tick"], e["entity_id"]) for e in demo["entities"] for s in e["state_timeline"]}
+    edge_states = {(s["tick"], e["edge_id"]) for e in demo["edges"] for s in e["state_timeline"]}
+    for tick in demo["ticks"]:
+        for entity_id in tick["changed_entities"]:
+            assert (tick["tick"], entity_id) in states, (tick["tick"], entity_id)
+        for edge_id in tick["changed_edges"]:
+            assert (tick["tick"], edge_id) in edge_states, (tick["tick"], edge_id)
+    claimed_e = {(t["tick"], eid) for t in demo["ticks"] for eid in t["changed_entities"]}
+    claimed_g = {(t["tick"], eid) for t in demo["ticks"] for eid in t["changed_edges"]}
+    assert states == claimed_e
+    assert edge_states == claimed_g
 
 
-def test_state_at_and_lifespan_filter(demo):
-    by_id = {e["entity_id"]: e for e in demo["entities"]}
-    gaoyang = by_id["ENT_GAOYANG"]
-    assert _state_at(gaoyang, 1)["viz_state"]["status_tag"] == "普通人"
-    assert _state_at(gaoyang, 2)["tick"] == 1                      # carries forward
-    assert _state_at(gaoyang, 5)["viz_state"]["status_tag"] == "觉醒者"
-    assert _state_at(gaoyang, 5)["custom_attrs"]["luck_points"] == 3
-    assert _state_at(gaoyang, 16)["custom_attrs"]["luck_points"] == 30
-    liweiwei = by_id["ENT_LIWEIVI"]
-    assert _state_at(liweiwei, 2) is None                          # not yet appeared
-    assert _state_at(liweiwei, 4)["viz_state"]["status_tag"] == "嗔兽显形"
-    assert liweiwei["lifespan_ticks"] == [3, 5]                    # dies at tick 5
+def test_chapter_ranges_aggregate_scenes(demo):
+    for chapter in demo["chapters"]:
+        ranges = [s["tick_range"] for s in demo["scenes"] if s["scene_id"] in chapter["scene_ids"]]
+        assert chapter["tick_range"] == [min(r[0] for r in ranges), max(r[1] for r in ranges)], chapter["chapter_id"]
 
 
-def test_visible_slice_counts(demo):
-    def visible(tick):
-        nodes = [e for e in demo["entities"] if _state_at(e, tick) is not None]
-        edges = []
-        for edge in demo["edges"]:
-            states = [s for s in edge["state_timeline"] if s["tick"] <= tick]
-            if states and edge["source_id"] in {e["entity_id"] for e in nodes} \
-                    and edge["target_id"] in {e["entity_id"] for e in nodes}:
-                edges.append(edge)
-        return nodes, edges
-
-    nodes1, edges1 = visible(1)
-    assert {e["entity_id"] for e in nodes1} == {"ENT_GAOYANG", "ENT_PATIENT", "LOC_NIGHT_ROAD"}
-    assert edges1 == []
-    nodes6, _ = visible(6)
-    faded = [e["entity_id"] for e in nodes6 if 6 > e["lifespan_ticks"][1]]
-    assert faded == ["ENT_LIWEIVI", "ENT_PATIENT", "LOC_NIGHT_ROAD", "LOC_DAWAN_PLAZA"]
-    nodes10, edges10 = visible(10)
-    assert "EDGE_INT_005" in {e["edge_id"] for e in edges10}
-    assert "EDGE_SPATIAL_001" in {e["edge_id"] for e in edges10}
+def test_lifespan_end_equals_last_state(demo):
+    for entity in demo["entities"]:
+        assert entity["lifespan_ticks"][1] == max(s["tick"] for s in entity["state_timeline"]), entity["entity_id"]
 
 
-def test_scene_slice_and_bridge_order(demo):
-    scene6 = next(s for s in demo["scenes"] if s["scene_id"] == "SC_0006")
-    assert scene6["tick_range"] == [10, 11]
-    assert scene6["primary_location_id"] == "LOC_FUNERAL_TEAROOM"
-    by_id = {e["entity_id"]: e for e in demo["entities"]}
-    tearoom_x = by_id["LOC_FUNERAL_TEAROOM"]["viz_base"]["canvas_pos"]["x"]
-    bridge_x = by_id["LOC_QINGYANG_BRIDGE_EAST"]["viz_base"]["canvas_pos"]["x"]
-    assert bridge_x > tearoom_x
+def test_shipped_helpers_state_at_and_visibility(tmp_path):
+    got = run_helpers(tmp_path, """
+      const byId = (id) => d.entities.find((e) => e.entity_id === id);
+      const g = byId('ENT_GAOYANG'), li = byId('ENT_LIWEIWEI');
+      const v1 = W.ndstgVisible(d, 1), v10 = W.ndstgVisible(d, 10), v20 = W.ndstgVisible(d, 20);
+      const e5 = d.edges.find((e) => e.edge_id === 'EDGE_INT_005');
+      console.log(JSON.stringify({
+        g1: W.ndstgStateAt(g, 1)?.viz_state?.status_tag,
+        g2tick: W.ndstgStateAt(g, 2)?.tick,
+        g5luck: W.ndstgStateAt(g, 5)?.custom_attrs?.luck_points,
+        g16luck: W.ndstgStateAt(g, 16)?.custom_attrs?.luck_points,
+        liBefore: W.ndstgStateAt(li, 2),
+        liAt5: W.ndstgStateAt(li, 5)?.viz_state?.status_tag,
+        liFaded20: v20.byId.get('ENT_LIWEIWEI')?.faded,
+        v1nodes: v1.nodes.map((n) => n.entity.entity_id).sort(),
+        v10nonfaded: v10.edges.filter((e) => !e.faded).map((e) => e.edge.edge_id).sort(),
+        v10faded: v10.edges.filter((e) => e.faded).map((e) => e.edge.edge_id).sort(),
+        e5at10: W.ndstgEdgeAt(e5, 10)?.relation_type,
+        e5at9: W.ndstgEdgeAt(e5, 9),
+        sceneAt10: W.ndstgSceneAt(d, 10)?.scene_id,
+        validRange: [W.ndstgValidRange([10, 11]), W.ndstgValidRange([11, 10]),
+          W.ndstgValidRange(null), W.ndstgValidRange([1])],
+      }));""")
+    assert got["g1"] == "普通人"
+    assert got["g2tick"] == 2                       # 高阳 has an explicit tick-2 dream state
+    assert got["g5luck"] == 3 and got["g16luck"] == 30
+    assert got["liBefore"] is None                  # not yet appeared
+    assert got["liAt5"] == "已死亡"                  # death state at tick 5
+    assert got["liFaded20"] is True
+    assert got["v1nodes"] == ["ENT_GAOYANG", "ENT_PATIENT", "LOC_NIGHT_ROAD"]
+    assert got["v10nonfaded"] == ["EDGE_INT_003", "EDGE_INT_004", "EDGE_INT_005", "EDGE_INT_007"]
+    assert got["v10faded"] == ["EDGE_INT_001", "EDGE_INT_002", "EDGE_SPATIAL_001"]
+    assert got["e5at10"] == "摊牌告知" and got["e5at9"] is None
+    assert got["sceneAt10"] == "SC_0006"
+    assert got["validRange"] == [True, False, False, False]
 
 
-def test_deterministic_fallback_layout(demo):
-    def layout(entities):
-        pos, missing = {}, []
-        for e in entities:
-            q = e.get("viz_base", {}).get("canvas_pos")
-            if q:
-                pos[e["entity_id"]] = (24 + q["x"] * 592, 24 + q["y"] * 352)
-            else:
-                missing.append(e)
-        import math
-        cols = max(1, math.ceil(math.sqrt(len(missing) or 1)))
-        rows = max(1, math.ceil(len(missing) / cols))
-        for i, e in enumerate(missing):
-            pos[e["entity_id"]] = (640 * ((i % cols) + 0.5) / cols, 400 * (math.floor(i / cols) + 0.5) / rows)
-        return pos
-
-    stripped = [dict(e, viz_base={}) for e in demo["entities"]]
-    assert layout(stripped) == layout(stripped)                    # same input, same output
-    assert len(set(layout(stripped).values())) == len(stripped)   # no collisions
-
-
-def test_js_helpers_agree_with_python_when_node_available(demo, tmp_path):
-    node = shutil.which("node")
-    if not node:
-        pytest.skip("node not available for JS helper cross-check")
-    script = tmp_path / "check.js"
-    script.write_text(
-        "global.window = {};\n"
-        f"require({json.dumps(str(DATA_JS))});\n"
-        "const d = window.freehandNdstgDemo;\n"
-        "function stateAt(e, t){ if(!e||t<e.lifespan_ticks[0]) return null; let b=null;"
-        " for(const s of e.state_timeline) if(s.tick<=t&&(!b||s.tick>b.tick)) b=s; return b; }\n"
-        "const g = d.entities.find(e=>e.entity_id==='ENT_GAOYANG');\n"
-        "const out = {t1: stateAt(g,1)?.viz_state?.status_tag, t2tick: stateAt(g,2)?.tick,"
-        " t5: stateAt(g,5)?.viz_state?.status_tag, t16luck: stateAt(g,16)?.custom_attrs?.luck_points,"
-        " liBefore: stateAt(d.entities.find(e=>e.entity_id==='ENT_LIWEIVI'),2)};\n"
-        "console.log(JSON.stringify(out));\n", encoding="utf-8")
-    proc = subprocess.run([node, str(script)], capture_output=True, text=True, timeout=30)
-    assert proc.returncode == 0, proc.stderr
-    got = json.loads(proc.stdout.strip().splitlines()[-1])
-    assert got == {"t1": "普通人", "t2tick": 1, "t5": "觉醒者", "t16luck": 30, "liBefore": None}
+def test_shipped_layout_honours_canvas_and_clamps(tmp_path):
+    got = run_helpers(tmp_path, """
+      const mk = (id, x, y) => ({entity_id: id, viz_base: {canvas_pos: {x, y}}});
+      const fwd = W.ndstgLayout([mk('B', 0.9, 0.5), mk('A', 0.1, 0.5), {entity_id: 'C', viz_base: {}}]);
+      const rev = W.ndstgLayout([{entity_id: 'C', viz_base: {}}, mk('A', 0.1, 0.5), mk('B', 0.9, 0.5)]);
+      const clamped = W.ndstgLayout([mk('X', 2, -1)]);
+      const again = W.ndstgLayout([mk('B', 0.9, 0.5), mk('A', 0.1, 0.5), {entity_id: 'C', viz_base: {}}]);
+      console.log(JSON.stringify({
+        bFwd: fwd.get('B'), aRev: rev.get('A'), bRev: rev.get('B'),
+        sameTwice: JSON.stringify(fwd.get('B')) === JSON.stringify(again.get('B')),
+        clamped: clamped.get('X'),
+        bridgeRight: (() => { const p = W.ndstgLayout(d.entities);
+          return p.get('LOC_QINGYANG_BRIDGE_EAST').x > p.get('LOC_FUNERAL_TEAROOM').x; })(),
+      }));""")
+    assert got["sameTwice"] is True
+    assert got["bFwd"] == got["bRev"]               # declaration order cannot move recorded nodes
+    assert got["bFwd"]["x"] > 550                   # 0.9 → near the right edge of the 640 viewBox
+    assert got["aRev"]["x"] < 100
+    assert got["clamped"] == {"x": 616, "y": 24}    # out-of-range canvas_pos clamps to [0,1]
+    assert got["bridgeRight"] is True
 
 
 class _StaticServer:
@@ -194,7 +229,7 @@ class _StaticServer:
         self.httpd.server_close()
 
 
-def test_demo_data_file_is_served_as_static_js(tmp_path, monkeypatch):
+def test_demo_data_file_is_served_as_static_js(tmp_path):
     srv = _StaticServer(tmp_path / "cwd")
     try:
         status, ctype, body = srv.get("/ndstg-data.js")
