@@ -31,41 +31,6 @@ Placement SHALL be deterministic.
 - **WHEN** the cluster layout is computed twice for the same tick
 - **THEN** every entity's coordinates are identical
 
-### Requirement: Focus subgraph frame
-
-The panel SHALL draw a dashed frame around the focus group (primary
-anchor plus Focus-membership members): the members' bounding box
-(per-kind half-extents, 16px padding; edge geometry excluded).
-The whole frame group paints above every node and is
-non-interactive. It carries a title (all source chapters, scene short
-id, scene title), a "Tick n/total" chip, and a 2px tick-in-scene
-progress bar (`(tick − start) / (end − start)` clamped [0,1]; a
-single-tick scene reads 1). `ndstgFocusBox` keeps `chapter` as the
-first source chapter while `chapters` lists them all. Fitting SHALL
-centre the frame without overflowing the canvas.
-
-#### Scenario: Frame follows the scene
-
-- **WHEN** the cursor enters a scene at its first tick
-- **THEN** a frame titled with that scene's id and name encloses its
-  primary anchor and the entities anchored there, with progress at the
-  scene start
-
-#### Scenario: Frame title names both chapters of SC_0012
-
-- **WHEN** the cursor is inside a scene whose sources span two
-  contiguous chapters
-- **THEN** the frame title contains the chapter range (English
-  `Ch.a–b` or Chinese `第a–b章`)
-
-#### Scenario: Title never covered
-
-- **WHEN** the panel renders any tick
-- **THEN** the frame group is painted above every node (later in paint
-  order), the whole frame group is non-interactive, a solid strip
-  backs the title/tick text, and the title bounding box intersects no
-  visible node rect
-
 ## ADDED Requirements
 
 ### Requirement: Focus membership is one tightened predicate
@@ -84,6 +49,37 @@ to their own anchor.
   state anchors at a non-primary location
 - **THEN** that participant renders as context at that other anchor,
   outside the focus frame, with its belonging edge to that anchor
+
+### Requirement: Focus frame is the tightened members' bounding box
+
+The panel SHALL draw a dashed frame around the focus group (primary
+anchor plus Focus-membership members): their bounding box with
+per-kind half-extents plus 16px padding (edge geometry excluded).
+The frame group paints above every node and is non-interactive. It
+carries a title (all source chapters, scene id, scene title), a
+"Tick n/total" chip, and a 2px tick-in-scene progress bar. Fitting
+centres the frame without overflowing the canvas.
+
+#### Scenario: Frame follows the scene
+
+- **WHEN** the cursor enters a scene at its first tick
+- **THEN** a frame titled with that scene's id and name encloses its
+  primary anchor and the entities anchored there, with progress at
+  the scene start
+
+#### Scenario: Frame title names every source chapter
+
+- **WHEN** the cursor is inside a cross-chapter scene
+- **THEN** the frame title contains the chapter range (English
+  `Ch.a–b` or Chinese `第a–b章`)
+
+#### Scenario: Title never covered
+
+- **WHEN** the panel renders any tick
+- **THEN** the frame group is painted above every node (later in
+  paint order), the whole frame group is non-interactive, a solid
+  strip backs the title/tick text, and the title bounding box
+  intersects no visible node rect
 
 ### Requirement: Frame title truncation keeps identity
 

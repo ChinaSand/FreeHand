@@ -9,8 +9,9 @@
 - [x] 1.2 Ring formula: `r1 = min(158, max(132, f-96))`, `r2 = r1+96`,
   bands 1–6 / 7+, shipped angle ladder; context ring `r1(anchor)+96`.
   Per-kind pill-centre world clamping (half-extents + 6 inset).
-- [x] 1.3 Node-helper tests: membership at funeral/hotel ticks, disjoint
-  focus boxes T12/T19/T20, clamping, determinism.
+- [x] 1.3 Node-helper tests: tightened membership at the crowded ticks of
+  the shipped demo data (as pinned in the browser/panel tests), disjoint
+  focus boxes at those ticks, clamping, determinism.
 
 ## 2. Layout: quiet context and readable frame
 
@@ -19,9 +20,11 @@
 - [x] 2.2 Frame group paints last with `pointer-events:none` rect/bar and
   a solid title strip; title bbox disjoint from nodes.
 - [x] 2.3 Non-primary/non-hosting anchors dim, restore on hover/focus.
-- [x] 2.4 Browser tests (real Chrome): focus pills disjoint at T12/T19/T20
-  fit view, title on top + disjoint, quiet labels hidden/revealed,
-  T3/T10/T12/T19/T20 dark+light screenshots inspected (not committed).
+- [x] 2.4 Browser tests (real Chrome): focus pills disjoint at the most
+  crowded ticks of the shipped demo data (as pinned in the browser/panel
+  tests) at fit view, title on top + disjoint, quiet labels
+  hidden/revealed, crowded ticks dark+light screenshots inspected
+  (not committed).
 
 ## 3. Docs: generic + autonomous
 

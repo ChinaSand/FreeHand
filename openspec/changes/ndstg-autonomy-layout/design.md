@@ -8,8 +8,11 @@ both.
 Design-only case exemption: shipped-data names, scene/tick ids and
 measured coordinates quoted in this design file below are evidence for
 this change only. They are exempt from the generic-docs rule because
-this file is not synced into `openspec/specs/`; the spec deltas carry
-no case material.
+design files are never synced into `openspec/specs/`; the spec deltas
+of this change carry no case material (the main-spec frame requirement
+is not restated in this change precisely so its case-titled scenario
+stays out of the deltas; the frame semantics this change alters are
+stated as an ADDED requirement with placeholder scenarios).
 
 ## A. Layout
 
@@ -228,10 +231,12 @@ question.
 ## Verification
 
 - Node-helper tests (`test_ndstg_panel.py`): tightened membership at the
-  funeral/hotel ticks, ring radii per formula, pairwise disjoint focus
-  boxes at T12/T19/T20, world-edge clamping.
-- Browser tests (`test_web_workbench.py`, real Chrome): at T12/T19/T20 in
-  fit view, visible `.ndstg-node` shape rects pairwise disjoint (focus
+  crowded ticks of the shipped demo data (as pinned in the tests), ring
+  radii per formula, pairwise disjoint focus boxes at those ticks,
+  world-edge clamping.
+- Browser tests (`test_web_workbench.py`, real Chrome): at the crowded
+  ticks in fit view, visible `.ndstg-node` shape rects pairwise disjoint
+  (focus
   set) or zero-overlap count asserted for all visible pills; frame title
   rect disjoint from every node rect and painted above (later in DOM);
   non-participant carried nodes hide name text at fit zoom and reveal on
@@ -239,5 +244,5 @@ question.
 - Doc tests (`test_ndstg_tool.py`): wordlist absent, autonomy phrases
   present, AGENTS.md NDSTG section ≤35 lines.
 - `uv run pyflakes src tests .github/scripts` silent; affected suites run
-  locally; screenshots at T3/T10/T12/T19/T20 × dark/light inspected by the
-  worker, never committed.
+  locally; screenshots at the crowded ticks × dark/light inspected by
+  the worker, never committed.

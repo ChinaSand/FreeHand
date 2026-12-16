@@ -860,10 +860,6 @@ OPENSPEC_DELTA_DOCS = [
     ROOT / "openspec" / "changes" / "ndstg-autonomy-layout" / "specs" / "ndstg-atlas-panel" / "spec.md",
     ROOT / "openspec" / "changes" / "ndstg-autonomy-layout" / "specs" / "ndstg-mechanism" / "spec.md",
 ]
-# One historical scenario title already lives in the main spec; OpenSpec forces it to
-# be carried verbatim by MODIFIED deltas. The title line itself is exempt from the scan
-# (its body is genericized); everything else must be clean.
-HISTORICAL_TITLE = "Frame title names both chapters of SC_0012"
 
 BROADER_PATTERNS = CASE_PATTERNS + [
     r"\bT\d+\b",
@@ -874,7 +870,7 @@ BROADER_PATTERNS = CASE_PATTERNS + [
 def test_workflow_docs_carry_no_case_material():
     import re  # noqa: PLC0415
     for f in WORKFLOW_DOCS + OPENSPEC_DELTA_DOCS:
-        text = f.read_text(encoding="utf-8").replace(HISTORICAL_TITLE, "<historical>")
+        text = f.read_text(encoding="utf-8")
         for word in CASE_WORDS:
             assert word not in text, (f.name, word)
         for pat in BROADER_PATTERNS:
