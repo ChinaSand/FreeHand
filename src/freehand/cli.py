@@ -824,6 +824,11 @@ def cmd_skills(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_ndstg(args: argparse.Namespace) -> int:
+    """NDSTG graph data from bash: validate invariants, slice state at a tick, audit chapter text."""
+    from freehand import ndstg
+    return ndstg.run(args.action, args)
+
 def cmd_mcp(args: argparse.Namespace) -> int:
     """The person's MCP servers: list, add, remove; and what the model runs from bash: tools, call."""
     import re
@@ -1273,6 +1278,22 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("-o", "--output", help="--request: write to this file instead of stdout")
     p.set_defaults(func=cmd_trace)
     sub.add_parser("skills", help="list the skills a session here is told about").set_defaults(func=cmd_skills)
+    p = sub.add_parser("ndstg", help="NDSTG graph data: validate, eval a tick slice, audit chapter text")
+    p.set_defaults(func=cmd_ndstg)
+    n = p.add_subparsers(dest="action")
+    v = n.add_parser("validate", help="check every graph invariant; FAIL exits 1")
+    v.add_argument("path", help="ndstg-data.js, a .json file, or a project directory")
+    v.add_argument("--json", action="store_true", help="one JSON line (hooks and scripts)")
+    e = n.add_parser("eval", help="state at a tick: current point, place, faded per entity")
+    e.add_argument("path", help="ndstg-data.js, a .json file, or a project directory")
+    e.add_argument("--tick", type=int, help="tick to slice (default: the last tick)")
+    e.add_argument("--json", action="store_true", help="one JSON line")
+    a = n.add_parser("audit", help="chapter-text candidates the data does not name (read-only)")
+    a.add_argument("path", help="ndstg-data.js, a .json file, or a project directory")
+    a.add_argument("--chapters", required=True, metavar="DIR[:RANGE]",
+                   help="chapterN_content.txt directory, e.g. contents:1-10")
+    a.add_argument("--props", help="comma-separated prop words (default: built-in list)")
+    a.add_argument("--json", action="store_true", help="one JSON line")
     p = sub.add_parser("mcp", help="MCP servers: list, add, remove; `tools` and `call` reach one from a command")
     p.set_defaults(func=cmd_mcp)
     m = p.add_subparsers(dest="action")
