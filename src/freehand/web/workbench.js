@@ -1123,11 +1123,12 @@
           hit.addEventListener("click", () => {
             const st = ndstgEdgeAt(edge, cursor);
             const sc = scenes.find((s) => s.scene_id === st?.scene_id);
-            if (sc && ndstgValidRange(sc.tick_range)) { chosenScene = sc; cursor = sc.tick_range[0]; }
+            stopPlay();
+            if (sc && ndstgValidRange(sc.tick_range)) {
+              chosenScene = sc; cursor = sc.tick_range[0]; draw(); fitView();
+            }
             const src = project.entities.find((e) => e.entity_id === edge.source_id);
-            if (src) selectedId = src.entity_id;
-            draw();
-            if (src) openDetail(src);
+            if (src) { selectedId = src.entity_id; openDetail(src); }
           });
         }
       }

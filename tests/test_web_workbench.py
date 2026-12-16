@@ -217,12 +217,19 @@ def test_atlas_is_the_ndstg_spacetime_graph(client, chrome_page):
     assert chrome_page.eval("document.querySelector('.ndstg-node[data-id=LOC_NIGHT_ROAD]')"
                             ".style.display") == ""
 
-    # clicking an interaction edge jumps to its scene start and selects its source
+    # clicking an interaction edge jumps to its scene start and selects its source;
+    # it also stops playback (jumpScene semantics), so playing again from there
+    # advances inside the new scene rather than the old position
     chrome_page.eval("document.querySelector('.ndstg-hit[data-edge=EDGE_INT_005]')"
                      ".dispatchEvent(new MouseEvent('click', {bubbles:true}))")
     chrome_page.wait_for("document.querySelector('.ndstg-readout').textContent.includes('Tick 10/20')")
     chrome_page.wait_for("!document.querySelector('.ndstg-detail').hidden")
+    assert chrome_page.eval("document.querySelector('.ndstg-play').getAttribute('aria-pressed')") == "false"
     assert "青灵" in chrome_page.eval("document.querySelector('.ndstg-detail-body').textContent")
+    chrome_page.eval("document.querySelector('.ndstg-play').click()")
+    chrome_page.wait_for("document.querySelector('.ndstg-readout').textContent.includes('Tick 11/20')")
+    chrome_page.eval("document.querySelector('.ndstg-play').click()")
+    chrome_page.wait_for("document.querySelector('.ndstg-play').getAttribute('aria-pressed') === 'false'")
     # clicking a belonging edge selects its entity
     chrome_page.eval("document.querySelector('.ndstg-hit[data-edge=\"belong:ENT_HUANGQI\"]')"
                      ".dispatchEvent(new MouseEvent('click', {bubbles:true}))")
