@@ -284,10 +284,13 @@ dialog.stacked { z-index: 2; }
 .ndstg-node.faded .ndstg-pill-name { fill: var(--faint); font-weight: 400; }
 .ndstg-node.faded .ndstg-disc { fill: none !important; stroke: var(--faint); }
 .ndstg-node.faded .ndstg-disc-init { fill: var(--faint); }
-.ndstg-node.faded .ndstg-rule-poly { fill: none !important; stroke: var(--faint); }
+.ndstg-node.faded .ndstg-rule-poly, .ndstg-node.faded .ndstg-item-poly { fill: none !important; stroke: var(--faint); }
 .ndstg-node.faded .ndstg-label { fill: var(--faint); }
 .ndstg-node.faded { opacity: .55; }
 .ndstg-svg.zoom-low .ndstg-label, .ndstg-svg.zoom-low .ndstg-pill-status { display: none; }
+.ndstg-node.carried { opacity: .72; }
+.ndstg-node.carried .ndstg-pill-card, .ndstg-node.carried .ndstg-rule-poly, .ndstg-node.carried .ndstg-item-poly { stroke-dasharray: 4 3; }
+.ndstg-edge-spatial.retro, .ndstg-edge-interact.retro { opacity: .35; stroke-dasharray: 2 4; }
 .ndstg-edge { stroke-linecap: round; }
 .ndstg-edge-spatial { opacity: .8; }
 .ndstg-edge-belong { stroke: var(--muted); stroke-width: 1.2; stroke-dasharray: 5 4; opacity: .65; }

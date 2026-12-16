@@ -43,7 +43,8 @@ CHECKS = (
     "NDSTG_PRIMARY_LOCATION", "NDSTG_STATE_LOCATION", "NDSTG_STATE_SCENE",
     "NDSTG_PARTICIPANT_REF", "NDSTG_PARTICIPANT_STATE", "NDSTG_SPATIAL_ENDPOINTS",
     "NDSTG_EDGE_CATEGORY", "NDSTG_DIRECTION", "NDSTG_VIZ", "NDSTG_LOCATION_DRIFT",
-    "NDSTG_CHAPTER_NUMBER",
+    "NDSTG_CHAPTER_NUMBER", "NDSTG_LOCATION_ANCHOR", "NDSTG_CANVAS_OVERLAP",
+    "NDSTG_EDGE_ENDPOINT",
 )
 
 DEFAULT_PROPS = ("枪", "刀", "匕首", "铁盒", "纸条", "药", "绳子", "手机", "身份证", "子弹")
@@ -56,6 +57,12 @@ SURNAMES = ("王李张刘陈杨黄赵周吴徐孙胡朱高林何郭马罗梁宋�
             "侯邵孟龙万段雷钱汤尹黎易常武莫贺赖龚文")
 MIN_PERSON_HITS = 3
 EXCLUDED_DIR_NAMES = ("snapshots",)
+# Location anchors are 176x56 cards in an 880x560 world, so centres closer than
+# either bound overlap on screen. WARN (not FAIL): authored canvas_pos is a
+# presentation choice; the structural checks stay FAIL-only. A new pair can
+# only earn a WARN, which validate still reports and exit code still shows.
+CANVAS_MIN_DX = 0.21
+CANVAS_MIN_DY = 0.11
 
 
 class NdstgError(Exception):
@@ -672,6 +679,55 @@ def validate_project(project: dict[str, Any]) -> list[dict[str, Any]]:
                 iss.add("NDSTG_LOCATION_DRIFT", "WARN",
                         f"state location {loc_id} != scene primary {scene.get('primary_location_id')!r}", sloc)
 
+    # --- location anchors appear no later than their first referencing state ---
+    # A location entity exists (renders as a permanent anchor, clusters members)
+    # from its first state tick; a state pointing at a place whose first state
+    # is later would cluster around an anchor that has not appeared yet. FAIL:
+    # like STATE_LOCATION, this is a structural referential defect, not taste.
+    if entities_idx:
+        ran.add("NDSTG_LOCATION_ANCHOR")
+    first_state_tick: dict[str, int] = {}
+    for eid, tl in timelines.items():
+        ticks = [s.get("tick") for _i, s in tl if _is_int(s.get("tick"))]
+        if ticks:
+            first_state_tick[eid] = min(ticks)
+    for eid, tl in timelines.items():
+        for _sidx, state in tl:
+            tick = state.get("tick")
+            loc_id = state.get("location_id")
+            if not (_is_int(tick) and isinstance(loc_id, str)):
+                continue
+            debut = first_state_tick.get(loc_id)
+            if debut is not None and debut > tick:
+                iss.add("NDSTG_LOCATION_ANCHOR", "FAIL",
+                        f"state references {loc_id!r} before its first state (tick {debut})",
+                        {"entity_id": eid, "tick": tick})
+
+    # --- location canvas_pos overlap (WARN: presentation, see thresholds) ---
+    if entities_idx:
+        loc_positions: list[tuple[str, float, float]] = []
+        for _eidx, entity in entities_idx:
+            if entity.get("entity_type") != "location":
+                continue
+            eid = _sid(entity, "entity_id")
+            viz = entity.get("viz_base")
+            pos = viz.get("canvas_pos") if isinstance(viz, dict) else None
+            if eid and isinstance(pos, dict) and isinstance(pos.get("x"), (int, float)) \
+                    and isinstance(pos.get("y"), (int, float)):
+                loc_positions.append((eid, float(pos["x"]), float(pos["y"])))
+        if loc_positions:
+            ran.add("NDSTG_CANVAS_OVERLAP")
+            for i in range(len(loc_positions)):
+                for j in range(i + 1, len(loc_positions)):
+                    a_id, ax, ay = loc_positions[i]
+                    b_id, bx, by = loc_positions[j]
+                    if abs(ax - bx) < CANVAS_MIN_DX and abs(ay - by) < CANVAS_MIN_DY:
+                        iss.add("NDSTG_CANVAS_OVERLAP", "WARN",
+                                f"location anchors {a_id} and {b_id} overlap "
+                                f"(dx={abs(ax - bx):.2f} dy={abs(ay - by):.2f} < "
+                                f"{CANVAS_MIN_DX}/{CANVAS_MIN_DY})",
+                                {"entity_id": a_id})
+
     # --- tick <-> state bidirection (normalized changed_* lists) ---
     if ticks_idx:
         ran.update({"NDSTG_TICK_ENTITY", "NDSTG_TICK_EDGE"})
@@ -885,6 +941,29 @@ def validate_project(project: dict[str, Any]) -> list[dict[str, Any]]:
                 iss.add("NDSTG_DIRECTION", "FAIL",
                         f"direction {value!r} not in {DIRECTIONS}",
                         {"edge_id": gid, "tick": tick})
+        # Endpoint presence: an edge state at tick T needs both endpoints
+        # inside their lifespans at T (carry-forward counts). Outside means
+        # the curve would join a node that is not on stage — a structural
+        # lie, so FAIL. Retrospective facts (identity reveals about the
+        # dead) must carry "retrospective": true on the state to be exempt;
+        # the renderer then styles them faded-at-birth instead of live.
+        for _i, estate in edge_timelines.get(gid) or []:
+            etick = estate.get("tick")
+            if not _is_int(etick) or estate.get("retrospective") is True:
+                continue
+            for end in ("source_id", "target_id"):
+                epid = edge.get(end)
+                if not isinstance(epid, str) or epid not in first_state_tick:
+                    continue
+                lo_e = first_state_tick[epid]
+                hi_e = max(s.get("tick") for _j, s in timelines.get(epid, []) if _is_int(s.get("tick")))
+                if not lo_e <= etick <= hi_e:
+                    iss.add("NDSTG_EDGE_ENDPOINT", "FAIL",
+                            f"edge endpoint {end} {epid!r} not present at tick {etick} "
+                            f"(lifespan {lo_e}-{hi_e} intro tick)",
+                            {"edge_id": gid, "entity_id": epid, "tick": etick})
+    if edges_idx:
+        ran.add("NDSTG_EDGE_ENDPOINT")
     # Direction verified only if some direction value was present to check.
     has_direction = any(
         e.get("direction") is not None or any(
@@ -1009,7 +1088,10 @@ def eval_slice(project: dict[str, Any], tick: int | None = None) -> dict[str, An
         life_note = (f"lifespan_ticks {entity.get('lifespan_ticks')!r} is not an [int, int] range"
                      if life is None else None)
         faded = bool(current is not None and life is not None and at > life[1])
-        status = "faded" if faded else ("active" if current else "not-yet")
+        # "carried": the shown state is an old point presented as current.
+        # Callers must not read it as freshly observed at `at`.
+        carried = bool(current is not None and not faded and current.get("tick") != at)
+        status = "faded" if faded else ("carried" if carried else ("active" if current else "not-yet"))
         viz = current.get("viz_state") if current and isinstance(current.get("viz_state"), dict) else {}
         rows.append({"entity_id": eid, "canonical_name": entity.get("canonical_name"),
                      "entity_type": entity.get("entity_type"),
@@ -1017,7 +1099,8 @@ def eval_slice(project: dict[str, Any], tick: int | None = None) -> dict[str, An
                      "scene_id": current.get("scene_id") if current else None,
                      "location_id": current.get("location_id") if current else None,
                      "status_tag": viz.get("status_tag") if isinstance(viz.get("status_tag"), str) else None,
-                     "status": status, "faded": faded, "lifespan_note": life_note})
+                     "status": status, "faded": faded, "carried": carried,
+                     "lifespan_note": life_note})
     rows.sort(key=lambda r: r["entity_id"])
 
     def _scene_sort(scene: dict[str, Any]) -> tuple[int, str]:
@@ -1221,11 +1304,22 @@ def audit_candidates(project: dict[str, Any], directory: Path, lo: int, hi: int,
         if full.count(kin) >= MIN_PERSON_HITS:
             counts[kin] = max(counts.get(kin, 0), full.count(kin))
     candidates = []
+    suppressed: list[dict[str, Any]] = []
     for name, n in counts.items():
         if n < MIN_PERSON_HITS or name in known:
             continue
-        # A fragment of a known name （黄警 of 黄警官） is the same person, not a candidate.
-        if any(name in k or k in name for k in known if len(k) >= 2):
+        # A 2-char fragment of a known name （黄警 of 黄警官） is the same person,
+        # not a candidate. Longer candidates are NEVER suppressed by mere
+        # containment — a real 3-char person （王小明） must not vanish because a
+        # known name happens to contain a syllable. Suppressed fragments are
+        # still reported (debug) so the noise floor stays inspectable.
+        if len(name) == 2 and any(name in k or k in name for k in known if len(k) >= 2):
+            suppressed.append({"name": name, "count": n, "reason": "fragment-of-known-name"})
+            continue
+        # Extended fragments （高阳说/高阳跟） start with a full known name:
+        # suppress as debug-logged noise, never as silent deletion.
+        if len(name) >= 3 and any(name.startswith(k) for k in known if len(k) >= 2):
+            suppressed.append({"name": name, "count": n, "reason": "known-prefix-fragment"})
             continue
         candidates.append({"name": name, "count": n})
     candidates.sort(key=lambda c: (-c["count"], c["name"]))
@@ -1259,6 +1353,7 @@ def audit_candidates(project: dict[str, Any], directory: Path, lo: int, hi: int,
             "chapter_errors": chapter_info["errors"],
             "person_candidates": candidates[:PERSON_CANDIDATE_CAP],
             "person_candidates_total": len(candidates),
+            "person_candidates_suppressed": suppressed,
             "prop_hits": prop_hits,
             "rule_lines": _scan(RULE_PATTERNS), "event_lines": _scan(EVENT_WORDS)}
 
