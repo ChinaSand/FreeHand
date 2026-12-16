@@ -210,6 +210,39 @@ def test_shipped_layout_honours_canvas_and_clamps(tmp_path):
     assert got["bridgeRight"] is True
 
 
+def test_shipped_cluster_layout_migrates_and_persists(tmp_path):
+    got = run_helpers(tmp_path, """
+      const L1 = W.ndstgClusterLayout(d, 1), L3 = W.ndstgClusterLayout(d, 3),
+        L10 = W.ndstgClusterLayout(d, 10), L20 = W.ndstgClusterLayout(d, 20);
+      const near = (L, a, b) => Math.hypot(L.get(a).x - L.get(b).x, L.get(a).y - L.get(b).y);
+      const box10 = W.ndstgFocusBox(d, 10, L10), box20 = W.ndstgFocusBox(d, 20, L20);
+      const again = W.ndstgClusterLayout(d, 10);
+      console.log(JSON.stringify({
+        gy1: L1.get('ENT_GAOYANG')?.anchorId, gy3: L3.get('ENT_GAOYANG')?.anchorId,
+        gy20: L20.get('ENT_GAOYANG')?.anchorId,
+        nightAt20: L20.has('LOC_NIGHT_ROAD'), nightAt1: L1.has('LOC_DAWAN_PLAZA'),
+        liAt3: L3.get('ENT_LIWEIWEI')?.anchorId,
+        gyNearNight1: near(L1, 'ENT_GAOYANG', 'LOC_NIGHT_ROAD') < 160,
+        gyNearDawan3: near(L3, 'ENT_GAOYANG', 'LOC_DAWAN_PLAZA') < 160,
+        deterministic: JSON.stringify([...L10]) === JSON.stringify([...again]),
+        box10scene: box10?.scene.scene_id, box10hasAnchor: box10?.members.includes('LOC_FUNERAL_TEAROOM'),
+        box10hasGao: box10?.members.includes('ENT_GAOYANG'),
+        box10prog: box10?.progress, box20prog: box20?.progress,
+        allInWorld: [...L20.values()].every((p) => p.x >= 0 && p.x <= 880 && p.y >= 0 && p.y <= 560),
+      }));""")
+    assert got["gy1"] == "LOC_NIGHT_ROAD"        # tick-1 state location
+    assert got["gy3"] == "LOC_DAWAN_PLAZA"       # migrated by tick 3
+    assert got["gy20"] == "LOC_PINK_HOTEL"
+    assert got["nightAt20"] is True              # anchors persist forever once appeared
+    assert got["nightAt1"] is False              # but not before first appearance
+    assert got["liAt3"] == "LOC_DAWAN_PLAZA"
+    assert got["gyNearNight1"] is True and got["gyNearDawan3"] is True   # node followed its anchor
+    assert got["deterministic"] is True
+    assert got["box10scene"] == "SC_0006" and got["box10hasAnchor"] is True and got["box10hasGao"] is True
+    assert got["box10prog"] == 0 and got["box20prog"] == 1
+    assert got["allInWorld"] is True
+
+
 class _StaticServer:
     def __init__(self, cwd):
         self.httpd, self.hub = server.make_server(cwd)

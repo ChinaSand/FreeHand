@@ -1,0 +1,194 @@
+# ndstg-atlas-panel (delta: FCS-aligned reshape)
+
+## ADDED Requirements
+
+### Requirement: Location sandbox with clustering and migration
+
+Location entities SHALL be permanent anchors: once a location has any state point
+at or before the cursor it SHALL render at its recorded `canvas_pos` (remapped into
+the world viewBox) and SHALL NOT be hidden or faded by later ticks. Non-location
+entities SHALL be placed by clustering around the anchor named by their current
+state point's `location_id` — focus-scene members (scene participants at the
+primary anchor, or members of the primary anchor's group) on an arc above the
+anchor, other visible entities on an outer ring around their own anchor. When a
+tick change moves an entity's `location_id`, the node SHALL migrate to the new
+anchor's cluster (animated transition ≤300ms). Entities whose current state has
+no usable `location_id` SHALL cluster on the current scene's primary-location
+anchor outer ring. Placement SHALL be deterministic: identical inputs produce
+identical coordinates, with no randomness.
+
+#### Scenario: Anchor persists after its scene passes
+- **WHEN** the cursor moves past 夜路's tick-1 scene to tick 10
+- **THEN** 夜路 still renders as an anchor card at its recorded position, unfaded
+
+#### Scenario: Node migrates with its location
+- **WHEN** the cursor moves from tick 1 to tick 3
+- **THEN** 高阳's node sits beside 夜路 at tick 1 and beside 达万广场 at tick 3 (his tick-3 `location_id`), not at one fixed personal position
+
+#### Scenario: Deterministic layout
+- **WHEN** the cluster layout is computed twice for the same tick
+- **THEN** every entity's coordinates are identical
+
+### Requirement: Focus subgraph frame
+
+The panel SHALL draw a dashed frame around the current scene's focus group
+(primary-location anchor, entities at that anchor or participating in the scene,
+and their visible edges), computed as the exact bounding box of those nodes plus
+16px padding. The frame SHALL carry a title naming the chapter, scene short id
+and scene title ("焦点子图 · 第X章 SNN · 场景名" or its English equivalent), a mono
+"Tick n/total" chip, and a 2px progress bar showing tick-in-scene progress.
+Fitting the view SHALL centre this frame in the canvas without overflowing it.
+
+#### Scenario: Frame follows the scene
+- **WHEN** the cursor enters scene SC_0006 at tick 10
+- **THEN** a frame titled with SC_0006 and its scene name encloses 殡仪馆茶水间 and the entities at that anchor, with progress at the scene start
+
+### Requirement: Three edge classes with pills and hit areas
+
+Edges SHALL render as: (a) `spatial_topology` quadratic arcs between anchors with
+arrowheads, highlighted when the current scene's primary location is an endpoint,
+and a mid-arc pill with the state's `relative_direction` when the arc exceeds
+180 world units; (b) one belonging edge per non-location entity from its anchor
+to the entity, dashed, with flow animation while in focus and a mid pill
+(location name / status) on focus, hover or selection; (c) `entity_interaction`
+quadratic curves with arrowheads in `viz_edge.color` and a mid-arc relation-type
+pill while in focus or hovered. Every edge SHALL have a transparent wide hit
+path: clicking an interaction edge SHALL jump to its scene's first tick and
+select its source entity; clicking a belonging edge SHALL select the entity;
+clicking a spatial edge SHALL select its target location. Edge relation text
+SHALL appear only on the edge pill, never beside nodes.
+
+#### Scenario: Interaction edge click jumps
+- **WHEN** the person clicks EDGE_INT_005's hit path at tick 20
+- **THEN** the cursor moves to SC_0006's first tick (10) and 青灵 (its source) is selected
+
+#### Scenario: Long spatial arc labelled
+- **WHEN** a spatial_topology arc longer than 180 units is visible
+- **THEN** its mid-point pill shows the `relative_direction` fragment from its current state
+
+### Requirement: Lightweight pan and zoom
+
+The canvas SHALL support pointer-drag panning (grab/grabbing cursors), wheel
+zoom between 0.4 and 2.0 around the pointer, and corner controls (−, percentage,
++, fit) with tabular numbers. Node positions SHALL NOT be draggable or editable.
+At zoom below 0.75, secondary SVG text labels SHALL hide while selected and
+focus labels remain. Keyboard behaviour SHALL be preserved: Tab reaches nodes,
+Enter/Space opens detail, Escape closes it.
+
+#### Scenario: Zoom controls
+- **WHEN** the person clicks “+” repeatedly
+- **THEN** the canvas scales up to at most 200% and the percentage readout follows
+
+### Requirement: Transport bar
+
+Below/above the canvas the panel SHALL show a transport bar: Play/Pause (accented
+while playing), back-to-start, previous scene, next scene, a 1-tick range, and a
+mono tabular readout "SNN · Tick n/total". Previous/next scene SHALL jump to the
+adjacent scene's first tick under the scene-bound clamp; back-to-start SHALL
+clear the bound and return to the first tick; dragging the range beyond the bound
+scene SHALL still clamp inside it.
+
+#### Scenario: Next scene from a bound cursor
+- **WHEN** the bound scene is SC_0006 at tick 10 and the person presses next scene
+- **THEN** the cursor sits at SC_0007's first tick (12), bound to SC_0007
+
+### Requirement: Scene rail and participant chips
+
+A horizontally scrolling scene rail SHALL list every scene as a column
+(minmax 132px): scene cell (回次 + tick range "T{a}-{b}" + truncated title) and
+location cell (primary location with colour dot). The current scene's column
+SHALL be highlighted with a vertical playhead at tick-in-scene progress; clicking
+a column SHALL jump to that scene's first tick. The merged current-state block
+SHALL show participant chips that select the participant's detail when clicked.
+No separate chapter button list SHALL be rendered.
+
+#### Scenario: Rail click bounds the cursor
+- **WHEN** the person clicks the SC_0006 column
+- **THEN** the cursor sits at tick 10 and cannot leave 10–11 by dragging or playing
+
+## MODIFIED Requirements
+
+### Requirement: Chapter and scene navigation bounds the cursor
+
+Navigation SHALL be expressed by the scene rail (columns carry chapter 回次), the
+transport prev/next buttons and the focus-frame title — not by a flat chapter
+list. Selecting a scene SHALL bound the tick cursor to that scene's `tick_range`
+at the scene start, and the merged state block SHALL show the scene title,
+`narrative_time.expression`, primary location, `factual_summary` and participant
+chips. Visibility follows lifespan/state carry-forward, except location anchors
+which persist once appeared (see the sandbox requirement above).
+
+#### Scenario: Scene selected
+- **WHEN** the person selects scene SC_0006 (殡仪馆茶水间摊牌， ticks 10–11)
+- **THEN** the cursor sits at tick 10 and cannot leave ticks 10–11 by dragging or playing, the readout names the scene and its narrative-time expression, and the non-faded edges are exactly those with a state at or before tick 10 whose endpoints are both alive (EDGE_INT_003/004/005/007); 李薇薇 (dead at tick 5) renders faded
+
+#### Scenario: Chapter listing
+- **WHEN** the panel is opened
+- **THEN** all 10 chapters (CH_0001–CH_0010) and their scenes are listed with titles (in the rail, by 回次）
+
+### Requirement: Spatial graph renders recorded layout deterministically
+
+Anchors SHALL be placed from `viz_base.canvas_pos` normalized into the world
+viewBox; non-location nodes SHALL be clustered around anchors as specified above
+(deterministic, never random — replacing personal fixed positions). Node form
+SHALL follow kind: locations as anchor cards, characters as avatar pills
+(coloured initial + name + status), rules as hexagons with a text label; node
+colour SHALL follow the current tick's `viz_state.color` with a per-type fallback.
+`spatial_topology` and `entity_interaction` edges SHALL be distinguishable
+(dash/colour) and covered by the one-line legend under the canvas, which SHALL
+also note that rules without a location hang on the primary anchor.
+
+#### Scenario: Recorded positions honoured
+- **WHEN** the graph renders at any tick
+- **THEN** 青扬大桥东桥头 (canvas x 0.90) sits right of 殡仪馆茶水间 (x 0.68)
+
+#### Scenario: Fallback is deterministic
+- **WHEN** an entity without `canvas_pos` is rendered twice
+- **THEN** it lands at the same coordinates both times
+
+### Requirement: Legend covers only present types; empty state is explicit
+
+The legend (one small line under the canvas) SHALL list only entity types and
+edge categories actually present in the data (character, location,
+faction_or_rule; spatial_topology, entity_interaction, plus the belonging edge
+and the rule-anchor note) — no invented `item`. With no data at all, the panel
+SHALL show an explicit empty state instead of a blank graph.
+
+#### Scenario: Legend matches data
+- **WHEN** the panel renders the demo project
+- **THEN** the legend names character/location/faction_or_rule and both edge categories, and does not name item
+
+#### Scenario: Empty project
+- **WHEN** the project data is empty
+- **THEN** an empty-state message replaces the graph
+
+### Requirement: Tick cursor replays entity and edge state
+
+A range cursor plus Play/Pause SHALL move through ticks `min..max` of the data
+(no hardcoded 1). At cursor tick *t*: an entity SHALL render normally only when
+a state point at or before *t* exists within its `lifespan_ticks`; after its
+lifespan ends it SHALL render faded (ghost treatment), not removed — except
+locations, which persist as anchors. The readout SHALL show the scene short id,
+the tick number over the total, and the merged state block SHALL show the current
+tick's `summary`.
+
+#### Scenario: Before first appearance
+- **WHEN** the cursor is at tick 1
+- **THEN** only entities with a tick-1 state point (高阳， 精神病人， 夜路） are non-faded, and no other location anchor is shown yet
+
+#### Scenario: After a death
+- **WHEN** the cursor is past tick 5
+- **THEN** 李薇薇 renders faded with her tick-5 death state (lifespan ends at tick 5, which is also her last state point)
+
+#### Scenario: Play advances then stops at the end
+- **WHEN** Play is pressed
+- **THEN** the cursor advances through ticks and stops, with the button back to Play, at the last tick (or the bound scene's last tick)
+
+## REMOVED Requirements
+
+### Requirement: Flat chapter/scene button list
+
+Reason: superseded by the scene rail + transport navigation (see MODIFIED
+"Chapter and scene navigation bounds the cursor"). The full chapter heading list
+above the graph is removed; no requirement depended on its DOM shape except the
+browser test, which this change updates.
