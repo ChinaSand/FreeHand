@@ -1,8 +1,15 @@
 # Design: ndstg-autonomy-layout
 
 Goals: (A) stop frame crowding without touching navigation semantics;
-(B) make the NDSTG workflow reusable on any project with no human in the
-loop. Two commits: A (panel) then B (docs); this change tracks both.
+(B) make the NDSTG workflow reusable on any project with no human in
+the loop. Two commits: A (panel) then B (docs); this change tracks
+both.
+
+Design-only case exemption: shipped-data names, scene/tick ids and
+measured coordinates quoted in this design file below are evidence for
+this change only. They are exempt from the generic-docs rule because
+this file is not synced into `openspec/specs/`; the spec deltas carry
+no case material.
 
 ## A. Layout
 
@@ -27,11 +34,16 @@ x≤808, some at 28 units from the anchor centre).
 
 ### Focus membership predicate
 
-One predicate, used by `ndstgClusterLayout` (ring placement + `focus`
-flag) and `ndstgFocusBox` (frame members) so the two can never diverge:
+The same predicate, implemented in both `ndstgClusterLayout` (ring
+placement + `focus` flag) and `ndstgFocusBox` (frame members) — two
+implementations of one rule, kept aligned by tests, not one shared
+call. The primary-anchor arm is appearance-gated: the cluster only
+contains the anchor once it has appeared, and the frame box reads the
+raw `primary_location_id` but joins it only when present in the
+layout.
 
 ```
-focus(e)  <=>  e is the primary anchor
+focus(e)  <=>  e is the primary anchor AND it has appeared
             OR (e ∈ scene.participant_ids
                 AND anchorOf(e) == scene.primary_location_id)
 anchorOf(e) = state.location_id if that anchor is present at this tick,
@@ -47,55 +59,88 @@ already declares.
 
 ### Ring formula
 
-For the primary anchor at centre `c` (after clamping), free space
-`f = min(c.x, W2-c.x, c.y, c.y-flip…)` — concretely
+For an anchor at centre `c` (the unclamped `toWorld(canvas_pos)`
+point; only pill centres ever clamp), free space
 `f = min(c.x, NDSTG_W2-c.x, c.y, NDSTG_H2-c.y)`.
 
-- Inner radius `r1 = min(158, max(132, f-96))` (x and y both; circular
-  rings, replacing the rx/ry ellipse so band maths is exact).
-- Band 2 radius `r2 = r1 + 96`.
+These radii are *preferred* radii, not construction guarantees: the
+search starts there, rotates in 5° steps at a radius before growing
+the radius level by level, avoids anchor cards and placed pills, and
+keeps context outside the frozen frame zone. On shipped data the
+result is disjoint; arbitrary crowded data can still degrade (see
+fallbacks below) — disjointness is a scenario outcome pinned by
+tests, not a theorem.
+
+- Preferred inner radius `r1 = min(158, max(132, f-96))` (x and y both;
+  circular rings, replacing the rx/ry ellipse so band maths is exact).
+- Preferred band-2 radius `r2 = r1 + 96`.
 - Bands by ordered focus index: members 0–5 → band 1, 6+ → band 2
   (shipped two-ring split kept; only the radii now adapt).
 - Angles per band size `m`: the shipped ladder (1: −55°; 2: −35°/−145°;
   3: −25°/−90°/−155°; else −90° + k·360°/m).
-- Context ring at the member's own anchor: `rc = r1(anchor) + 96`
-  (same band-2 radius), even angles starting −90°.
+- Preferred context ring at the member's own anchor:
+  `rc = r1(anchor) + 96` (same band-2 radius), even angles starting
+  −90°. (No-anchor entities use recorded spots; a full world falls
+  back to a grid cell — both are degraded, never silent.)
 
-Why circular: character pills are 152 wide × 48 tall; on a circle of
-radius r1≥132 with ≤6 members, adjacent centres are ≥ r1 apart
-(chord = 2·r1·sin(π/6) = r1 ≥ 132) and every centre is ≥132 from the anchor
-centre, clearing the 184×68 card's corner distance (≈99). The ellipse's
-104 vertical radius was the collision source.
+Why circular: character pills are wide; on a circle of radius
+r1≥132 with ≤6 members, adjacent centres are ≥ r1 apart
+(chord = 2·r1·sin(π/6) = r1 ≥ 132) and every centre is ≥132 from the
+anchor centre, clearing the 184×68 card's corner distance (≈99). The
+ellipse's 104 vertical radius was the collision source.
 
-Pill-centre clamping uses per-kind half-widths (location 92, character 76,
-other 24; vertical 34/24/28) against the world inset `m=6`:
-`x ∈ [hw+m, W2-hw-m]`, `y ∈ [hh+m, H2-hh-m]`. The old uniform clamp
-(72/808, 44/516) let a 152-wide pill centred at 72 spill 4 units past the
-left edge — the clipped pill in the screenshot evidence.
+Pill-centre clamping uses per-kind half-widths against the world
+inset `m=6`: `x ∈ [hw+m, W2-hw-m]`, `y ∈ [hh+m, H2-hh-m]` — location
+92×34, other 24×28, and characters from the same name-length formula
+as the rendered pill (`ndstgHalf` derives from `ndstgCharHalfW`), so
+clamp, frame zone and frame box all use one half-extent; a fixed 76
+under-clamps long names. The old uniform clamp (72/808, 44/516) let a
+152-wide pill centred at 72 spill 4 units past the left edge — the
+clipped pill in the screenshot evidence.
+
+Fallbacks (never silent): when the ring search finds no clean spot,
+strict-zone context walks a world grid; if the world is full it takes
+the least-colliding cell outside the zone. The final ladder fallback
+is flagged `in-frame` when it lands in the zone, else `overlap`; grid
+fallbacks are flagged `far-from-anchor`. Every placement records its
+kind on the layout (`layout.degraded`) and the panel shows a one-line
+notice when the count is > 0. A per-pass probe budget caps search
+cost (draw runs on hover/focus/scrub) and trips the same flagging.
 
 ### Carried-quiet labels
 
-A node is *quiet* when `state.tick ≠ cursor` and it is not a current-scene
-participant (locations never quiet/faded). Rendering: dashed card (existing
-`.carried` dash) plus opacity .62, and under `.zoom-low` (k<0.75, which
-includes every fit view of the 880×560 world in a drawer) the name/status
-texts hide (`display:none`) — the shape and disc initial remain. Hover,
-selection and keyboard focus clear quiet immediately: draw() already
-toggles `selected`/`hoverId` paths, and the CSS reveals name/status under
-`.ndstg-node.selected`, `:hover`, `:focus` and `:focus-within` even in
-`.zoom-low`. Participant-carried nodes keep their names at every zoom.
+Exactly as coded (two layers). JS adds `.quiet` when ALL of: the node
+is non-location, non-faded (current slice state tick ≤ lifespan end),
+state tick ≠ cursor, the entity is not a current-scene participant,
+AND (k < 0.75 OR k within 0.02 of this frame's fit scale while that
+fit scale is < 2 — a clamp-capped fit at 2 must not stay "fit" at max
+zoom or names could never return). CSS under `.quiet` hides pill name
+and status until hover/selection/keyboard focus reveals them.
+Separately, the `.zoom-low` rule hides status text (and item/rule
+labels) for EVERY node below 0.75, participants included; the
+participant exemption covers the pill name only, because participants
+never receive `.quiet`. Fit is not always < 0.75 (tight frames fit at
+k≈1.8–1.9 in a drawer), which is why the JS side keys on fit scale as
+well as the 0.75 threshold. While any quiet node exists the zoom row
+shows a hint with the hidden-label count. Participant-carried nodes
+keep their pill names at every zoom.
 
 ### Frame paint order and title strip
 
-`frameG` currently appends before the node layer, so every node paints over
-the title. Fix: append `frameG` after the node layer (viewport children:
-spatial, belong, interact, nodes, frame). The dashed rect and progress bar
-are `pointer-events:none`; clicks pass through to nodes beneath. A solid
-strip (`.ndstg-frame-strip`, fill `var(--side)`, opacity .92) sits behind
-the title/tick text inside the frame group, so overlapping geometry can
-never strike through the glyphs even where paint order alone leaves them
-legible. Title y stays `max(14, box.y-8)`; the strip spans the frame width
-at that height.
+`frameG` appended before the node layer, so every node painted over
+the title. Fix: append `frameG` after the node layer (viewport
+children: spatial, belong, interact, nodes, frame). The whole frame
+group is non-interactive (`pointer-events:none` on the group);
+clicks pass through to nodes beneath. A solid strip
+(`.ndstg-frame-strip`, fill `var(--side)`, opacity .92) sits behind
+the title/tick text inside the frame group, sized to the shown title
+text plus the tick chip (not the full frame width), so overlapping
+geometry can never strike through the glyphs even where paint order
+alone leaves them legible. Title y stays `max(14, box.y-8)`. Long
+titles truncate with an ellipsis inside the smaller of strip and
+world, always keeping the scene id; the full title rides on
+`<title>`/aria-label and tests assert all three (shown ends with …,
+id present, full text in the attribute, tick chip disjoint).
 
 ### Anchor dimming
 
@@ -128,16 +173,22 @@ predicate with the reason named.
 
 Each deleted case maps to one generic rule + decision procedure:
 
-| Deleted case material (in today's docs) | Generic replacement |
-|---|---|
-| Two named drift examples (person A tick/scene ids, person B tick/scene ids) | Location rule: every tick restates `location_id` from the text's current place; check each state against its scene's primary (exemption: scene declares `spatially_unified: false`, then each tick still names its own place) |
-| Age-in-years hedge example | Speculation rule: a proposition the text gives in questioning/speculative/reported voice is recorded as speculation (dual record when the text carries both readings, else epistemic layer naming the source), judged by voice markers, never upgraded to narration fact |
-| Out-of-range-tick rope detail | Scope rule: facts from outside the declared chapter range live only as out-of-scope notes; scope comes from the command argument or `project.source_chapters` |
-| Monitoring-action summary example (quoted original vs forbidden rewrite) | Summary-fidelity rule: `factual_summary`/`change_summary` reuse only verbs the text performs; verb strength may not exceed the text; an action with no textual verb is not written |
-| Two named `spatially_unified: false` scene ids | Scene-splitting rule: one scene per unified place/time stretch; a multi-place scene must declare `spatially_unified: false` explicitly |
-| "person judges" participant warning | Participant procedure: no state point in range → search the range's text: entity appears unchanged → keep participant, no fabricated point (carried); entity absent → remove from participants. Verdict goes in the report |
-| Named prop examples (gun/note/box words) | Prop-scan dimension stated generically (portable artifacts that change holder or are used) |
-| Four/five-year age pair, specific trap wording | Covered by the speculation rule above |
+- Two named drift examples → Location rule: every tick restates `location_id` from the text's
+  current place; states checked against the scene primary (exemption: scene declares
+  `spatially_unified: false`, each tick still names its own place).
+- Age hedge example → Speculation rule: questioning/speculative/reported voice is recorded as
+  speculation, judged by voice markers; dual record when both readings present, else epistemic
+  source naming; never upgraded to narration fact.
+- Out-of-scope detail → Scope rule: facts outside the declared chapter range live only as
+  out-of-scope notes; scope comes from the command argument or `project.source_chapters`.
+- Summary rewrite example → Summary-fidelity rule: `factual_summary`/`change_summary` reuse only
+  verbs the text performs; verb strength may not exceed the text.
+- Named multi-place scenes → Scene rule: one scene per unified place/time stretch; a multi-place
+  scene must declare `spatially_unified: false` explicitly.
+- Participant WARN 'human decides' → Participant procedure: no state point in range → search the
+  text; embodied appearance unchanged → keep participant, no fabricated point (carried); never
+  embodied → remove. Verdict goes in the report.
+- Named prop examples → Prop scan stated generically (portable artifacts that change holder or are used).
 
 ### Test wordlist (tests only)
 

@@ -4,16 +4,17 @@
 
 Two independent defects ship together:
 
-1. **Panel crowding (layout).** The focus frame currently admits every entity
-   anchored at the primary location OR listed as a scene participant, so at
-   the funeral-tearoom tick the frame already holds seven members including
-   two participants physically in the hall; at the hotel tick it holds
-   fifteen, more than the frame fits. Non-participant carried family members
-   render their full name pills on the primary ring, the frame title sits
-   under the nodes in paint order and is obscured, and the innermost ring
-   passes through the anchor card itself. DOM measurement (world boxes,
-   §design) finds focus-box collisions at every crowded tick sampled and
-   28–45 overlapping pairs across the whole graph at the last ticks.
+1. **Panel crowding (layout).** The focus frame admitted every entity
+   anchored at the primary location OR listed as a scene participant, so
+   crowded ticks held more members than the frame fits, including
+   participants physically at other places. Non-participant carried
+   members rendered full name pills on the primary ring, the frame
+   title sat under the nodes in paint order and was obscured, the
+   innermost ring passed through the anchor card itself, and long
+   titles could be shifted off the world edge. DOM measurement (world
+   boxes, §design) found focus-box collisions at every crowded tick
+   sampled and dozens of overlapping pairs across the whole graph at
+   the last ticks.
 2. **Case-bound workflow docs.** The skill, the three slash commands and the
    AGENTS.md NDSTG section are written around one book's incidents, name the
    current cast in pitfalls, and block on "ask the person" at three points
@@ -25,31 +26,39 @@ Two independent defects ship together:
 
 ### A. Focus membership, rings and quiet context (atlas panel)
 
-- Focus membership tightens to one predicate, shared by the cluster layout
-  and the frame box: an entity is a focus member only when it participates
-  in the current scene **and** its current state anchors at the scene's
-  primary location (a state without a usable `location_id` anchors at the
-  primary by definition). The primary anchor itself is always a member.
-  Everything else — non-participants at the primary, participants anchored
-  elsewhere — renders as outer-ring context at its own anchor; the frame
-  encloses focus members only. Belonging edges already follow each node's
-  own anchor, so cross-place participants stay connected without entering
+- Focus membership tightens to one predicate, implemented in both the
+  cluster layout and the frame box: an entity is a focus member only
+  when it participates in the current scene **and** its current state
+  anchors at the scene's primary location (a state without a usable
+  `location_id` anchors at the primary by definition). The primary
+  anchor is a member once it has appeared. Everything else —
+  non-participants at the primary, participants anchored elsewhere —
+  renders as context preferably at its own anchor; the frame encloses
+  focus members only. Belonging edges already follow each node's own
+  anchor, so cross-place participants stay connected without entering
   the frame.
-- Ring geometry becomes a function of focus count `n` and the anchor's free
-  space `f` (distance to the nearest world edge, centre itself clamped
-  inside the margin): inner ring radius `r1 = min(158, max(132, f - 96))`,
-  second ring `r2 = r1 + 96`; ring band 1 covers ordered members 1–6, band 2
-  the rest. Angles keep the shipped ladder (1: −55°, 2: −35°/−145°,
-  3: −25°/−90°/−155°, else even −90° + k·360°/m). Pill centres clamp inside
-  the world with per-kind half-widths, so no member is clipped by the left
-  or right edge.
-- Carried non-participants (state tick ≠ cursor, absent from the current
-  scene) get a quiet rendering: dashed card, dimmed, and at fit/low zoom
-  the name text is hidden — shape only — until hover, selection or keyboard
-  focus. Carried participants keep readable names.
-- The frame group paints last (after nodes and edge pills) and the title
-  gains a solid backing strip, so no node can cover the title text; the
-  dashed rect and progress bar stay non-interactive.
+- Ring geometry becomes a function of the anchor's free space `f`
+  (centre distance to the nearest world edge): preferred radii
+  `r1 = min(158, max(132, f - 96))`, `r2 = r1 + 96`; band 1 covers
+  ordered members 1–6, band 2 the rest. Angles keep the shipped ladder
+  (1: −55°, 2: −35°/−145°, 3: −25°/−90°/−155°, else −90° + k·360°/m);
+  the search rotates at a radius before growing it. Pill centres clamp
+  inside the world with per-kind half-widths (characters via the shared
+  name-length formula). Radii are preferred, not guarantees: when no
+  clean spot exists the placement degrades with a flagged kind and a
+  one-line panel notice.
+- Carried non-participants get a quiet rendering under the exact
+  conjunction in the delta spec (non-location, non-faded, state tick ≠
+  cursor, non-participant, and k < 0.75 or within 0.02 of the fit
+  scale): dashed, dimmed, name/status hidden — shape only — until
+  hover, selection or keyboard focus, with a hidden-label hint in the
+  zoom row. Carried participants keep their pill names (the `.zoom-low`
+  status hiding still applies to everyone below 0.75).
+- The frame group paints last (after nodes and edge pills), the whole
+  group is non-interactive, and the title gains a solid backing strip
+  sized to the shown text, so no node can cover the title text. Long
+  titles truncate with an ellipsis keeping the scene id; the full text
+  rides on `<title>`/aria-label.
 - Non-primary, non-participant-hosting anchors dim (card stroke/fill and
   name) via an `anchor-dim` class that clears on hover/focus/selection.
 - `canvas_pos` micro-adjustments only where a crowded pair needs it

@@ -634,31 +634,39 @@
   // anchors once appeared; everyone else clusters around the anchor named by their current
   // state's location_id and migrates when the tick moves them (angles/radii are FreeHand's own,
   // loosely inspired by the FCS tier-0 layout — see the OpenSpec design adaptation table).
-  // Focus membership (one predicate, shared with ndstgFocusBox): the primary anchor plus scene
-  // participants anchored there; everyone else is outer-ring context at its own anchor, outside
-  // the frame. Ring radii follow the anchor's free space f (centre distance to the nearest
+  // Focus membership (same predicate, implemented here and in ndstgFocusBox): the primary
+  // anchor (once it has appeared) plus scene participants anchored there; everyone else is
+  // outer-ring context, preferably at its own anchor, outside the frame. Ring radii are
+  // preferred radii derived from the anchor's free space f (centre distance to the nearest
   // world edge): r1 = min(158, max(132, f - 96)), r2 = r1 + 96 — circular, because the old
   // ellipse's 104 vertical radius passed through the anchor card. The ladder angle is the
-  // preferred direction only: the search walks outward in 5-degree steps, and when the clamp
-  // would crunch a pill onto the card it grows the radius instead of rotating into a neighbour.
+  // preferred direction only: the search tries ±5-degree steps at the current radius BEFORE
+  // growing the radius level by level, so rotation is exhausted before the pill walks away
+  // from its anchor ring.
   const NDSTG_W2 = 880, NDSTG_H2 = 560;
   const ndstgFocusAngles = (n) => n <= 0 ? [] : n === 1 ? [-55] : n === 2 ? [-35, -145]
     : n === 3 ? [-25, -90, -155] : [...Array(n)].map((_, i) => -90 + i * 360 / n);
+  // Character pill width grows with the name (the rendered shape): one shared formula so
+  // the clamp, the frame zone and the frame box all use the SAME half-extent — a fixed 76
+  // under-clamps long names (pill spilled past the world edge or the frame).
+  const ndstgCharHalfW = (e) => Math.max(104, 64 + String(e?.canonical_name || e?.entity_id || "").length * 14) / 2;
   // Frame-box half-extents per kind; also the pill-centre world clamp.
   const ndstgHalf = (e) => e.entity_type === "location" ? [92, 34]
-    : e.entity_type === "character" ? [76, 24] : [24, 28];
+    : e.entity_type === "character" ? [ndstgCharHalfW(e) + 24, 24] : [24, 28];
   // Rendered shape half-extents, used to keep pills off anchor cards and each other.
   const ndstgRealHalf = (e) => e.entity_type === "location" ? [88, 28]
-    : e.entity_type === "character"
-      ? [Math.max(104, 64 + (e.canonical_name || e.entity_id).length * 14) / 2, 19] : [19, 19];
+    : e.entity_type === "character" ? [ndstgCharHalfW(e), 19] : [19, 19];
   const ndstgRingR1 = (c) => Math.min(158, Math.max(132,
     Math.min(c.x, NDSTG_W2 - c.x, c.y, NDSTG_H2 - c.y) - 96));
   function ndstgClusterLayout(project, tick) {
     const out = new Map();
     if (!project?.entities) return out;
     const base = ndstgLayout(project.entities);
-    const toWorld = (p) => ({ x: Math.round(24 + (p.x - 24) * (NDSTG_W2 - 48) / (NDSTG_W - 48)),
-      y: Math.round(24 + (p.y - 24) * (NDSTG_H2 - 48) / (NDSTG_H - 48)) });
+    const toWorld = (p) => {
+      const px = Number.isFinite(p?.x) ? p.x : NDSTG_W / 2, py = Number.isFinite(p?.y) ? p.y : NDSTG_H / 2;
+      return { x: Math.round(24 + (px - 24) * (NDSTG_W2 - 48) / (NDSTG_W - 48)),
+        y: Math.round(24 + (py - 24) * (NDSTG_H2 - 48) / (NDSTG_H - 48)) };
+    };
     const anchorPos = new Map();
     for (const e of project.entities) {
       if (e.entity_type !== "location") continue;
@@ -682,52 +690,67 @@
     // Pill centres clamp inside the world by per-kind half-extent + 6 inset, so a pill near a
     // world edge is never clipped (the uniform 72px clamp let a 152-wide pill spill past x=0).
     const clampSpot = (p, e) => { const [hw, hh] = ndstgHalf(e);
-      return { x: Math.round(Math.min(NDSTG_W2 - hw - 6, Math.max(hw + 6, p.x))),
-               y: Math.round(Math.min(NDSTG_H2 - hh - 6, Math.max(hh + 6, p.y))) }; };
+      const px = Number.isFinite(p?.x) ? p.x : NDSTG_W2 / 2, py = Number.isFinite(p?.y) ? p.y : NDSTG_H2 / 2;
+      return { x: Math.round(Math.min(NDSTG_W2 - hw - 6, Math.max(hw + 6, px))),
+               y: Math.round(Math.min(NDSTG_H2 - hh - 6, Math.max(hh + 6, py))) }; };
     const onRing = (c, angleDeg, r) => { const a = angleDeg * Math.PI / 180;
       return { x: c.x + r * Math.cos(a), y: c.y + r * Math.sin(a) }; };
     const cardRects = [...anchorPos.entries()]
       .map(([id, c]) => ({ id, x0: c.x - 88, x1: c.x + 88, y0: c.y - 28, y1: c.y + 28 }));
-    // Pills are placed focus-ring-first, then context: a quiet carried pill must never push a
-    // focus member onto the anchor card or into the frame. Context pills additionally avoid
-    // the frame zone (the focus bbox grown by half-extents + pad) so nothing but members sits
-    // inside the dashed frame. The search walks outward from each pill's ladder angle.
-    const placed = [];
+    // Pills are placed focus-ring-first, then context, so focus members win the free arc
+    // (a quiet carried pill must not push a focus member onto the anchor card). Context
+    // pills search outside the frozen frame zone (the focus bbox grown by half-extents +
+    // pad); when the world is full a context pill may still degrade (see `degraded`
+    // below) — the search prefers, never guarantees. The search walks outward from each
+    // pill's ladder angle. Obstacles are one cached list (cards + placed) instead of a
+    // fresh concat per probe: draw() runs on hover/focus/scrub, so probe cost must stay
+    // flat; a per-pass probe budget caps the worst case and trips `degraded` when hit.
+    const obstacles = cardRects.slice();
+    let probes = 0;
+    const PROBE_BUDGET = 20000;
+    const rejected = new Map();   // entity_id -> degraded placement {kind}
     let frameZone = null;
     const inZone = (r) => frameZone && r.x0 < frameZone.x1 && frameZone.x0 < r.x1
       && r.y0 < frameZone.y1 && frameZone.y0 < r.y1;
     const spotFree = (c, baseAngle, radius, e, avoidZone, strictZone = false) => {
       const [hw, hh] = ndstgRealHalf(e);
       const rectAt = (p) => ({ x0: p.x - hw, x1: p.x + hw, y0: p.y - hh, y1: p.y + hh });
+      const hitCount = (r) => obstacles.reduce((n, o) => n + (r.x0 < o.x1 && o.x0 < r.x1
+        && r.y0 < o.y1 && o.y0 < r.y1 ? 1 : 0), 0);
       const clear = (r) => r.x0 >= 0 && r.y0 >= 0 && r.x1 <= NDSTG_W2 && r.y1 <= NDSTG_H2
-        && !cardRects.concat(placed).some((o) => r.x0 < o.x1 && o.x0 < r.x1 && r.y0 < o.y1 && o.y0 < r.y1)
-        && (!avoidZone || !inZone(r));
+        && hitCount(r) === 0 && (!avoidZone || !inZone(r));
+      const accept = (p, kind) => { const r = rectAt(p); obstacles.push(r);
+        if (kind) rejected.set(e.entity_id, kind);
+        return kind ? { ...p, degraded: kind } : p; };
+      // Each candidate probe costs budget; exhausting it degrades every later pill in
+      // this pass instead of letting one crowded tick spin the draw.
+      const probe = (p) => { probes++; return probes <= PROBE_BUDGET && clear(rectAt(p)); };
       for (let lvl = 0; lvl <= (strictZone ? 30 : avoidZone ? 14 : 8); lvl++) {
         const radiusL = radius + lvl * 20;
         for (let step = 0; step <= 72; step++) {
           for (const sgn of step === 0 ? [0] : [1, -1]) {
             const p = clampSpot(onRing(c, baseAngle + sgn * step * 5, radiusL), e);
-            if (clear(rectAt(p))) { placed.push(rectAt(p)); return p; }
+            if (probe(p)) return accept(p, null);
           }
         }
       }
       // Strict-zone callers never relax the zone. Ring searches clamp every far point
       // onto the same crowded edge band, so a far anchor's ring can miss every free
       // cell; a deterministic world grid scan follows. If the world is truly full, take
-      // the least-colliding grid cell that stays outside the zone (soft overlap beats
-      // landing inside the frame).
+      // the least-colliding cell outside the zone and flag it far-from-anchor — soft
+      // overlap beats landing inside the frame, and the flag is never silent.
       if (strictZone) {
         let best = null, bestHits = Infinity;
         for (let gy = hh + 6; gy <= NDSTG_H2 - hh - 6; gy += 20)
           for (let gx = hw + 6; gx <= NDSTG_W2 - hw - 6; gx += 20) {
-            const r = rectAt({ x: gx, y: gy });
+            const p = { x: gx, y: gy }, r = rectAt(p);
             if (inZone(r)) continue;
-            const hits = cardRects.concat(placed).filter((o) => r.x0 < o.x1 && o.x0 < r.x1
-              && r.y0 < o.y1 && o.y0 < r.y1).length;
-            if (hits === 0) { placed.push(r); return { x: gx, y: gy }; }
-            if (hits < bestHits) { bestHits = hits; best = { x: gx, y: gy, r }; }
+            probes++;
+            const hits = hitCount(r);
+            if (hits === 0) return accept(p, null);
+            if (hits < bestHits) { bestHits = hits; best = p; }
           }
-        if (best) { placed.push(best.r); return { x: best.x, y: best.y }; }
+        if (best) return accept(best, "far-from-anchor");
         return null;
       }
       // Zone-only relaxation still avoids cards and placed pills (second tier).
@@ -737,15 +760,16 @@
           for (const sgn of step === 0 ? [0] : [1, -1]) {
             const p = clampSpot(onRing(c, baseAngle + sgn * step * 5, radiusL), e);
             const r = rectAt(p);
-            if (r.x0 >= 0 && r.y0 >= 0 && r.x1 <= NDSTG_W2 && r.y1 <= NDSTG_H2
-              && !cardRects.concat(placed).some((o) => r.x0 < o.x1 && o.x0 < r.x1
-                && r.y0 < o.y1 && o.y0 < r.y1)) { placed.push(r); return p; }
+            probes++;
+            if (probes <= PROBE_BUDGET && r.x0 >= 0 && r.y0 >= 0 && r.x1 <= NDSTG_W2
+              && r.y1 <= NDSTG_H2 && hitCount(r) === 0) return accept(p, null);
           }
         }
       }
+      // Last resort: the ladder spot itself, unchecked — flagged degraded in-frame when
+      // it lands in the zone, else degraded overlap. Never silent.
       const p = clampSpot(onRing(c, baseAngle, radius), e);
-      placed.push(rectAt(p));
-      return p;
+      return accept(p, inZone(rectAt(p)) ? "in-frame" : "overlap");
     };
     // All clusters with focus members first (primary), then the rest by descending member
     // count — deterministic, and the frame group always wins the free arc.
@@ -779,25 +803,41 @@
         out.set(e.entity_id, { ...p, anchorId, focus: true });
       });
       if (anchorId === primaryId && primaryId) {
-        // Freeze the frame zone from the placed focus pills + anchor before context placement.
+        // Freeze the frame zone from the placed focus pills + anchor before context
+        // placement; half-extents come from ndstgHalf so the zone matches the frame box.
         const zr = [{ x0: c.x - 92, x1: c.x + 92, y0: c.y - 34, y1: c.y + 34 },
-          ...focus.map((e) => { const p = out.get(e.entity_id);
-            return { x0: p.x - 76, x1: p.x + 76, y0: p.y - 24, y1: p.y + 24 }; })];
+          ...focus.map((e) => { const p = out.get(e.entity_id); const [hw, hh] = ndstgHalf(e);
+            return { x0: p.x - hw, x1: p.x + hw, y0: p.y - hh, y1: p.y + hh }; })];
+        // Top edge grows 24 extra: the title strip sits above box.y and context pills
+        // must not slide under the title text any more than inside the frame.
         frameZone = { x0: Math.min(...zr.map((r) => r.x0)) - 16, x1: Math.max(...zr.map((r) => r.x1)) + 16,
-          y0: Math.min(...zr.map((r) => r.y0)) - 16, y1: Math.max(...zr.map((r) => r.y1)) + 16 };
+          y0: Math.min(...zr.map((r) => r.y0)) - 40, y1: Math.max(...zr.map((r) => r.y1)) + 16 };
       }
       context.forEach((e, i) => { const a = context.length === 1 ? -90 : -90 + i * 360 / context.length;
         // Context pills are drawn outside the frame (member predicate), so placement
         // searches strict-zone everywhere: walking the ladder angle in coarse steps
-        // keeps the pill near its own anchor ring. Only when every walk fails does the
-        // tiered search run (it still avoids cards and placed pills).
+        // keeps the pill near its own anchor ring. A null result (every walk exhausted,
+        // world full) lands on the tiered search — but that tier relaxes the zone, so a
+        // spot inside the zone is rejected and re-placed on a kept-outside-frame grid
+        // cell at overlap cost; the degradation is flagged, never silent.
         let spot = null;
         for (let off = 0; off < 360 && !spot; off += 30)
           spot = spotFree(c, a + off, r1 + 96, e, true, true);
-        if (!spot) spot = spotFree(c, a, r1 + 96, e, true);
+        if (!spot) {
+          spot = spotFree(c, a, r1 + 96, e, true);
+          const [hw, hh] = ndstgRealHalf(e);
+          const r = { x0: spot.x - hw, x1: spot.x + hw, y0: spot.y - hh, y1: spot.y + hh };
+          if (inZone(r)) {
+            const kept = spotFree(c, a, r1 + 96, e, true, true);
+            if (kept) spot = kept;   // strict grid guarantees outside-zone (or null)
+            rejected.set(e.entity_id, "in-frame");
+          }
+        }
         out.set(e.entity_id, { ...spot, anchorId, focus: false }); });
     }
     if (primaryId && out.has(primaryId)) out.get(primaryId).focus = true;
+    // Degraded placements ride on the layout map so draw() can surface one notice line.
+    out.degraded = rejected;
     return out;
   }
   function ndstgFocusBox(project, tick, layout) {
@@ -805,9 +845,11 @@
     if (!scene || !layout) return null;
     const primaryId = scene.primary_location_id;
     const members = [];
+    // Primary anchor joins only once it has appeared in the layout (cluster gates on
+    // appearance); ndstgFocusBox reads the raw scene id, so the gate is this has() check.
     if (layout.has(primaryId)) members.push(primaryId);
-    // Same predicate as ndstgClusterLayout: participants anchored at the primary only.
-    // Cross-place participants render as context at their own anchor, outside the frame.
+    // Same predicate as ndstgClusterLayout, implemented here too: participants anchored
+    // at the primary only. Cross-place participants render as context outside the frame.
     for (const e of project.entities || []) {
       if (e.entity_type === "location") continue;
       const L = layout.get(e.entity_id);
@@ -819,18 +861,22 @@
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (const id of members) {
       const e = byId.get(id), p = layout.get(id);
-      const hw = e.entity_type === "location" ? 92 : e.entity_type === "character" ? 76 : 24;
-      const hh = e.entity_type === "location" ? 34 : e.entity_type === "character" ? 24 : 28;
+      if (!e || !p || !Number.isFinite(p.x) || !Number.isFinite(p.y)) continue;
+      const [hw, hh] = ndstgHalf(e);
       x0 = Math.min(x0, p.x - hw); x1 = Math.max(x1, p.x + hw);
       y0 = Math.min(y0, p.y - hh); y1 = Math.max(y1, p.y + hh);
     }
+    if (!Number.isFinite(x0) || !Number.isFinite(x1) || !Number.isFinite(y0) || !Number.isFinite(y1))
+      return null;
     const pad = 16;
     const x = Math.max(4, x0 - pad), y = Math.max(4, y0 - pad);
+    const w = Math.min(NDSTG_W2 - 4, x1 + pad) - x, h = Math.min(NDSTG_H2 - 4, y1 + pad) - y;
+    if (!Number.isFinite(w) || !Number.isFinite(h) || w <= 0 || h <= 0) return null;
     const sceneChapters = ndstgSceneChapters(project, scene);
     const span = scene.tick_range[1] - scene.tick_range[0];
     const progress = span > 0 ? Math.min(1, Math.max(0, (tick - scene.tick_range[0]) / span)) : 1;
     // chapter keeps the first source chapter for older callers; chapters lists them all.
-    return { x, y, w: Math.min(NDSTG_W2 - 4, x1 + pad) - x, h: Math.min(NDSTG_H2 - 4, y1 + pad) - y,
+    return { x, y, w, h,
       scene, chapter: sceneChapters[0] || null, chapters: sceneChapters, progress, members };
   }
   const panels = {
@@ -1384,7 +1430,12 @@
       const zoomOut = button("−", () => zoomBy(1 / 1.25));
       const zoomIn = button("+", () => zoomBy(1.25));
       const fitBtn = button(tr("Fit", "适配"), () => fitView());
-      zoomCtl.append(zoomOut, zoomPct, zoomIn, fitBtn);
+      // One-line notices in the zoom row: quiet-label count (labels hidden at this zoom)
+      // and degraded placements (search fallbacks that could not be kept clean). Both
+      // stay hidden at zero so the row reads the same as before when nothing is wrong.
+      const quietHint = el("span", "ndstg-quiet-hint"); quietHint.hidden = true;
+      const degradedNote = el("span", "ndstg-degraded-note"); degradedNote.hidden = true;
+      zoomCtl.append(zoomOut, zoomPct, zoomIn, fitBtn, quietHint, degradedNote);
       graphWrap.append(zoomCtl);
       let view = { k: 1, x: 0, y: 0 };
       const applyView = () => { viewport.setAttribute("transform",
@@ -1392,23 +1443,27 @@
         zoomPct.textContent = `${Math.round(view.k * 100)}%`;
         fig.classList.toggle("zoom-low", view.k < 0.75); };
       let lastLayout = null, lastBox = null;
+      // One guard for every scale the view math derives: a NaN here (zero/tiny frame,
+      // degenerate rect) used to poison view.k permanently and kill the atlas.
+      const saneK = (k, dflt = 1) => Number.isFinite(k) ? Math.min(2, Math.max(0.4, k)) : dflt;
       const fitView = () => {
         const r = fig.getBoundingClientRect();
         if (!r.width || !r.height || !lastLayout) return;
         const box = lastBox, sx = r.width / NDSTG_W2, sy = r.height / NDSTG_H2;
         const padS = Math.min(sx, sy) * 0.94;
-        if (box) {
-          const k = Math.min(2, Math.max(0.4, Math.min(NDSTG_W2 / box.w, NDSTG_H2 / box.h) * 0.88));
+        if (box && Number.isFinite(box.w) && Number.isFinite(box.h) && box.w > 0 && box.h > 0) {
+          const k = saneK(Math.min(NDSTG_W2 / box.w, NDSTG_H2 / box.h) * 0.88);
           view = { k, x: (NDSTG_W2 - box.w * k) / 2 - box.x * k,
             // Centre the frame inside the world: offset in world units is (world - box*k)/2 -
             // box.y*k (the transform is translate then scale, so add, never max-clamp upward —
             // the old max(8,…) pushed bottom frames off-screen).
             y: (NDSTG_H2 - box.h * k) / 2 - box.y * k };
-        } else view = { k: Math.min(2, Math.max(0.4, padS)), x: 0, y: 0 };
+        } else view = { k: saneK(padS), x: 0, y: 0 };
+        if (!Number.isFinite(view.x) || !Number.isFinite(view.y)) view = { k: saneK(view.k), x: 0, y: 0 };
         applyView();
         draw();
       };
-      const zoomBy = (f) => { view.k = Math.min(2, Math.max(0.4, view.k * f)); applyView(); draw(); };
+      const zoomBy = (f) => { view.k = saneK(view.k * f, view.k); applyView(); draw(); };
       let drag = null;
       fig.addEventListener("pointerdown", (e) => {
         const cls = typeof e.target.className === "string" ? e.target.className
@@ -1436,14 +1491,15 @@
       fig.addEventListener("wheel", (e) => {
         e.preventDefault();
         const r = fig.getBoundingClientRect();
-        if (!r.width || !r.height) return;
+        if (!r.width || !r.height || !Number.isFinite(view.k) || view.k === 0) return;
         const px = (e.clientX - r.left) / r.width * NDSTG_W2, py = (e.clientY - r.top) / r.height * NDSTG_H2;
         const f = e.deltaY < 0 ? 1.12 : 1 / 1.12;
-        const k = Math.min(2, Math.max(0.4, view.k * f));
-        view.x = px - (px - view.x) * k / view.k;
-        view.y = py - (py - view.y) * k / view.k;
-        view.k = k;
+        const k = saneK(view.k * f, view.k);
+        const nx = px - (px - view.x) * k / view.k, ny = py - (py - view.y) * k / view.k;
+        if (!Number.isFinite(nx) || !Number.isFinite(ny)) return;
+        view.x = nx; view.y = ny; view.k = k;
         applyView();
+        draw();   // quiet classes depend on k; zoomBy redraws, wheel must too
       }, { passive: false });
       // legend: one small line at the foot of the canvas (present types/categories only)
       const legend = el("div", "ndstg-legend");
@@ -1664,16 +1720,38 @@
         rowEls.set(entity.entity_id, row); list.append(row);
       }
       listWrap.append(list);
+      let drawToastShown = false;
       function draw() {
+        try { drawBody(); } catch (err) {
+          // One bad tick must not spam on rerun (draw fires on hover/focus/scrub): log
+          // with context, toast once, and leave the previous frame untouched.
+          console.error(`ndstg draw failed at tick ${cursor} (${nodeEls.size} nodes):`, err);
+          if (!drawToastShown) { drawToastShown = true;
+            toast(tr("The graph could not be drawn for this tick; reload the panel or check the project data.",
+              "这一 tick 图画不出来；请重载面板或检查项目数据。")); }
+        }
+      }
+      function drawBody() {
         const layout = ndstgClusterLayout(project, cursor);
         const vis = ndstgVisible(project, cursor);
         const box = ndstgFocusBox(project, cursor, layout);
         lastLayout = layout; lastBox = box;
-        // Fit-view scale for the quiet rule, computed from this draw's frame (lastBox above is
-        // the same box, but keep the local name so the intent survives reordering).
-        const fitK = box ? Math.min(2, Math.max(0.4,
-          Math.min(NDSTG_W2 / box.w, NDSTG_H2 / box.h) * 0.88)) : null;
+        // Non-finite spots (corrupt canvas_pos / arithmetic) are dropped here and
+        // counted into the degraded notice instead of poisoning a transform.
+        let badSpots = 0;
+        for (const [id, p] of layout) if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) {
+          layout.delete(id); badSpots++; }
+        // Fit-view scale for the quiet rule, computed from this draw's frame.
+        const fitK = box && Number.isFinite(box.w) && Number.isFinite(box.h) && box.w > 0 && box.h > 0
+          ? saneK(Math.min(NDSTG_W2 / box.w, NDSTG_H2 / box.h) * 0.88) : null;
         const sceneNow = ndstgSceneAt(project, cursor);
+        // Participant-hosting anchor set, precomputed once per draw (an O(loc×ent)
+        // scan inside the node loop made every hover redraw quadratic).
+        const hosting = new Set();
+        for (const s of layout.values()) if (s.anchorId && s.focus) hosting.add(s.anchorId);
+        for (const pid of sceneNow?.participant_ids || []) {
+          const p = layout.get(pid); if (p?.anchorId) hosting.add(p.anchorId); }
+        let quietCount = 0;
         for (const [id, rec] of nodeEls) {
           const { g, entity } = rec;
           const spot = layout.get(id);
@@ -1684,13 +1762,19 @@
           const isLoc = entity.entity_type === "location";
           const faded = isLoc ? false : !!node?.faded;
           const carried = !isLoc && !faded && !!node?.state && node.state.tick !== cursor;
-          // Quiet: carried states of non-participants render as shapes only at fit/low zoom
-          // (CSS hides the name under .zoom-low); participants keep readable labels.
-          // Quiet also needs the fit view itself: tightened frames fit at k>0.75, so key on
-          // "user has not zoomed past fit" (the fit scale for this frame) as well as zoom-low.
-          const isFitView = fitK !== null && Math.abs(view.k - fitK) < 0.02;
+          // Quiet (two layers): JS adds .quiet when carried && non-location && non-faded
+          // && state tick != cursor && not a participant AND (k < 0.75 OR within 0.02 of
+          // this frame's fit scale) — CSS then hides name+status under .quiet until
+          // hover/selection/focus. Separately the CSS .zoom-low rule hides status text
+          // (and item/rule labels) for EVERYONE below 0.75, participants included; the
+          // participant exemption covers the pill name only, via never getting .quiet.
+          // Cap trap: when the fit scale itself clamps to 2 (tiny wide frames), isFitView
+          // would stay true at max zoom and names could never return; treat fitK==2 as
+          // non-fit so only the k<0.75 branch quiets.
+          const isFitView = fitK !== null && fitK < 2 && Math.abs(view.k - fitK) < 0.02;
           const quiet = carried && !(sceneNow?.participant_ids || []).includes(id)
             && (view.k < 0.75 || isFitView);
+          if (quiet) quietCount++;
           g.classList.toggle("faded", faded);
           g.classList.toggle("carried", carried);
           g.classList.toggle("quiet", quiet);
@@ -1714,11 +1798,18 @@
             g.classList.toggle("primary", !!on);
             // Background anchors (neither primary nor hosting a participant) dim; CSS restores
             // full strength on hover/focus/selection so every anchor stays inspectable.
-            const hosting = [...layout.values()].some((s) => s.anchorId === id && s.focus)
-              || (sceneNow?.participant_ids || []).some((pid) => layout.get(pid)?.anchorId === id);
-            g.classList.toggle("anchor-dim", !on && !hosting);
+            g.classList.toggle("anchor-dim", !on && !hosting.has(id));
           }
         }
+        quietHint.hidden = quietCount === 0;
+        if (quietCount > 0) quietHint.textContent = tr(
+          `${quietCount} label${quietCount === 1 ? "" : "s"} hidden at this zoom — hover or tap a shape`,
+          `${quietCount} 个标签在当前缩放下隐藏 — 悬停或点形状查看`);
+        const degraded = (layout.degraded?.size || 0) + badSpots;
+        degradedNote.hidden = degraded === 0;
+        if (degraded > 0) degradedNote.textContent = tr(
+          `${degraded} placement${degraded === 1 ? "" : "s"} degraded (crowded graph)`,
+          `${degraded} 个位置因图拥挤降级放置`);
         // focus frame + title/progress
         if (box) {
           frameG.style.display = "";
@@ -1739,24 +1830,51 @@
           const titleText = tr(`Focus subgraph · ${chapPart}${box.scene.scene_id} · ${sName}`,
             `焦点子图 · ${chapPart}${box.scene.scene_id} · ${sName}`);
           // Long titles would run into the tick chip or past the world edge: truncate with
-          // an ellipsis inside the smaller of the strip and the world, and drop the tick
-          // chip to the strip's second line. Never shift left — that pushed the title's
-          // head off the world edge. Width estimate at 12px: CJK glyphs are full-width (12),
-          // ASCII ~7 — a flat 7.2/char undercounts zh titles.
+          // an ellipsis inside the smaller of the strip and the world — but ALWAYS keep the
+          // scene id (drop chapter titles / scene-name tail first; the full text rides on
+          // <title>/aria-label). The tick chip drops to the strip's second line when the
+          // shown title would reach it. Never shift left — that pushed the title's head off
+          // the world edge. Width estimate at 12px: CJK glyphs are full-width (12), ASCII ~7.
           const tickText = `Tick ${cursor}/${maxTick}`;
-          const chW = (ch) => ch.codePointAt(0) > 255 ? 12 : 7;
+          // Deliberately padded estimates (13/8.5): the flat 12/7 undercounts the real
+          // font metrics and the title visually overflowed its strip by ~12%.
+          const chW = (ch) => ch.codePointAt(0) > 255 ? 13 : 8.5;
           const estW = (t) => [...t].reduce((w, ch) => w + chW(ch), 0);
+          const idPart = String(box.scene.scene_id || "");
           const avail = Math.max(40, Math.min(box.w - 24, NDSTG_W2 - 12 - (box.x + 12)));
           let shown = titleText;
-          if (estW(titleText) > avail) {
+          if (estW(titleText) > avail && idPart) {
+            // Shed from the tail, but never past the scene id: the cut stops at the id's
+            // end so the prefix (kind + chapters) survives with the id. Only a frame
+            // narrower than the id alone hard-cuts to the bare id.
+            const idEnd = titleText.indexOf(idPart) + idPart.length;
+            let cut = titleText;
+            while (estW(cut) + 12 > avail && cut.length > idEnd) cut = cut.slice(0, -1);
+            shown = cut + "…";
+            if (estW(shown) > avail) {
+              // Even the id prefix overflows the strip: keep chapter range + id only.
+              const chapShort = (chapLabel || "").split(" ")[0];
+              shown = `${chapShort ? chapShort + " " : ""}${idPart}…`;
+              if (estW(shown) > avail) shown = `${idPart}…`;
+            }
+          } else if (estW(titleText) > avail) {
             let cut = "";
             for (const ch of titleText) { if (estW(cut + ch) + 12 > avail) break; cut += ch; }
             shown = cut + "…";
           }
           const collide = estW(shown) + tickText.length * 7 + 36 > box.w;
           frameTitle.textContent = shown;
+          frameTitle.setAttribute("aria-label", titleText);
+          let titleEl = frameTitle.querySelector("title");
+          if (!titleEl) { titleEl = svgEl("title"); frameTitle.append(titleEl); }
+          titleEl.textContent = titleText;
           frameTick.setAttribute("x", box.x + box.w - 12);
           frameTick.setAttribute("y", collide ? titleY + 16 : titleY);
+          // Strip sized to the shown text (+ tick on its second line), not the whole
+          // frame: a full-width strip painted the title backdrop over the tick line.
+          const stripW = Math.min(box.w, Math.max(estW(shown) + 24,
+            collide ? tickText.length * 7 + 24 : estW(shown) + tickText.length * 7 + 36));
+          frameStrip.setAttribute("width", stripW);
           if (collide) { frameStrip.setAttribute("height", 34); }
           frameTick.textContent = tickText;
         } else frameG.style.display = "none";
@@ -3871,7 +3989,8 @@
   };
   window.freehandWorkbench = { open, render, feedback, editor, ndstgStateAt, ndstgEdgeAt,
     ndstgSceneAt, ndstgValidRange, ndstgSceneChapters, ndstgChapterLabel, ndstgSpacetimeLabel,
-    ndstgLayout, ndstgVisible, ndstgClusterLayout, ndstgFocusBox, resetModels, selected: () => selected,
+    ndstgLayout, ndstgVisible, ndstgClusterLayout, ndstgFocusBox, ndstgRingR1, ndstgRealHalf,
+    ndstgHalf, resetModels, selected: () => selected,
     actions: () => sections.map((s) => ({
       label: label(s[0]), detail: settingsTab[s[0]] ? tr("Settings", "设置") : tr("Side panel", "侧边面板"),
       run: () => open(s[0]),

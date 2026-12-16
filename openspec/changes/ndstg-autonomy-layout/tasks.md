@@ -39,5 +39,5 @@
   test_web_workbench (NDSTG) / test_web_dev_reload green.
 - [x] 4.2 `freehand ndstg validate` on shipped demo: 24 PASS, 0 WARN,
   0 FAIL; openspec validate passes (change not archived).
-- [ ] 4.3 Two commits (A layout, B docs), PR opened with screenshot
+- [x] 4.3 Two commits (A layout, B docs), PR opened with screenshot
   conclusions, not merged.

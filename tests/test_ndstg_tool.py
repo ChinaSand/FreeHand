@@ -854,14 +854,47 @@ CASE_PATTERNS = [
 ]
 
 
+# Spec deltas of the layout change ride the same scan: syncing them into
+# openspec/specs must persist no case material.
+OPENSPEC_DELTA_DOCS = [
+    ROOT / "openspec" / "changes" / "ndstg-autonomy-layout" / "specs" / "ndstg-atlas-panel" / "spec.md",
+    ROOT / "openspec" / "changes" / "ndstg-autonomy-layout" / "specs" / "ndstg-mechanism" / "spec.md",
+]
+# One historical scenario title already lives in the main spec; OpenSpec forces it to
+# be carried verbatim by MODIFIED deltas. The title line itself is exempt from the scan
+# (its body is genericized); everything else must be clean.
+HISTORICAL_TITLE = "Frame title names both chapters of SC_0012"
+
+BROADER_PATTERNS = CASE_PATTERNS + [
+    r"\bT\d+\b",
+    r"第\s*\d+\s*章",
+]
+
+
 def test_workflow_docs_carry_no_case_material():
     import re  # noqa: PLC0415
-    for f in WORKFLOW_DOCS:
-        text = f.read_text(encoding="utf-8")
+    for f in WORKFLOW_DOCS + OPENSPEC_DELTA_DOCS:
+        text = f.read_text(encoding="utf-8").replace(HISTORICAL_TITLE, "<historical>")
         for word in CASE_WORDS:
             assert word not in text, (f.name, word)
-        for pat in CASE_PATTERNS:
+        for pat in BROADER_PATTERNS:
             assert not re.search(pat, text), (f.name, pat)
+
+
+def test_workflow_docs_carry_no_shipped_name_or_alias(demo):
+    """Data-derived scan (no hand list to drift): no canonical_name or alias from the
+    shipped demo may appear in the workflow docs."""
+    names = set()
+    for e in demo.get("entities", []):
+        if e.get("canonical_name"):
+            names.add(e["canonical_name"])
+        for a in e.get("aliases") or []:
+            names.add(a)
+    assert "异兽迷城" not in names  # sanity: names really parsed from the demo
+    for f in WORKFLOW_DOCS:
+        text = f.read_text(encoding="utf-8")
+        for name in names:
+            assert name not in text, (f.name, name)
 
 
 def test_workflow_docs_carry_autonomy_procedures():
@@ -877,12 +910,41 @@ def test_workflow_docs_carry_autonomy_procedures():
                 "不整体停摆", "以提问结尾", "changed_entities"):
         assert key in flat, key
     assert "从未出现" in flat and "移出参与者表" in flat
-    # no blocking "ask a human first / stop" wording in any of the four docs
-    for text in docs.values():
-        assert "人判" not in text and "停下报告" not in text and "先问人要" not in text
+    # fallback chain ORDER: data path chain steps appear in the written order
+    chain = skill.replace("\n", "")
+    pos = [chain.index(k) for k in ("参数 > 会话最近", "仓库默认演示数据路径", "ndstg_project/")]
+    assert pos == sorted(pos), pos
+    chpos = [chain.index(k) for k in ("章节目录：参数", "原文根探测", "project.source_chapters")]
+    assert chpos == sorted(chpos), chpos
+    # no blocking wording anywhere: every bare 问人 occurrence must sit in a
+    # negation/exception context ("不问人", "才问人", "不单独等用户裁决" style),
+    # never as an instruction to ask first.
+    scan_docs = dict(docs)
+    scan_docs["AGENTS.md"] = docs["AGENTS.md"].split("## 小说图谱工程（NDSTG）", 1)[1]
+    for name, text in scan_docs.items():
+        flat = text.replace("\n", "")
+        assert "人判" not in flat and "停下报告" not in flat and "停下并报告" not in flat
+        assert "先问人要" not in flat and "先问人索要" not in flat
+        for i in range(len(flat)):
+            if flat.startswith("先问人", i):
+                assert flat[max(0, i - 2):i].endswith("不"), flat[max(0, i - 6):i + 4]
+        assert "等待用户确认" not in flat
+        for i in range(len(flat)):
+            if flat.startswith("等用户裁决", i):
+                assert "不" in flat[max(0, i - 4):i], flat[max(0, i - 8):i + 6]
+        for i in range(len(flat)):
+            if flat.startswith("问人", i):
+                ctx = flat[max(0, i - 12):i + 2]
+                assert not ctx.startswith("先") and (
+                    "不" in ctx[2:] or "不可逆删除时" in ctx or "无法区分时" in ctx), (name, ctx)
     for name in ("ndstg-deconstruct.md", "ndstg-fix.md", "ndstg-verify.md"):
         assert "兜底链" in docs[name], name
-    assert "不以提问结尾" in docs["ndstg-fix.md"]
+        assert "不以提问结尾" in docs[name], name
+    # AGENTS.md autonomy sentences + NDSTG section length cap
+    agents = docs["AGENTS.md"]
+    assert "自主" in agents and "不可逆删除时" in agents
+    section = agents.split("## 小说图谱工程（NDSTG）", 1)[1]
+    assert len(section.strip().splitlines()) <= 35, len(section.strip().splitlines())
 
 
 def test_workflow_files_exist_and_parse():
