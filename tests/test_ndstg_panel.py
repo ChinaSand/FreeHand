@@ -275,6 +275,7 @@ def test_shipped_focus_box_contains_members_and_progress(tmp_path):
         singleProg: single?.progress, singleScene: single?.scene.scene_id,
         noScene: W.ndstgFocusBox(d, 99, W.ndstgClusterLayout(d, 99)),
         b20chapter: boxAt(20)?.chapter?.chapter_id,
+        b20chapters: (boxAt(20)?.chapters || []).map((c) => c.chapter_id),
       }));""")
     assert got["b10all"] is True and got["b11all"] is True   # every member p±(hw,hh) inside the box
     assert got["b10prog"] == 0 and got["b11prog"] == 1       # SC_0006 ticks 10-11 (span 1)
@@ -282,7 +283,173 @@ def test_shipped_focus_box_contains_members_and_progress(tmp_path):
     assert got["singleProg"] == 1                            # span===0 branch: complete
     assert got["singleScene"] == "S1"
     assert got["noScene"] is None
-    assert got["b20chapter"] == "CH_0009"
+    assert got["b20chapters"] == ["CH_0009", "CH_0010"]      # all source chapters, not only the first
+    assert got["b20chapter"] == "CH_0009"                    # first chapter kept for old callers
+
+
+def test_shipped_scene_chapters_helper(tmp_path):
+    """ndstgSceneChapters: source_chapters wins, scene_ids is the fallback; labels + unity.
+
+    Runs twice: en (default stub lang) and zh-CN (documentElement.lang flipped before
+    the second pass, so every tr() branch actually executes in both languages).
+    """
+    body_en = """
+      const sceneOf = (id) => d.scenes.find((s) => s.scene_id === id);
+      const ids = (cs) => cs.map((c) => c.chapter_id);
+      const nosrc = {scene_id: 'SC_0008'};                       // no source_chapters -> scene_ids fallback
+      const empty = {scene_id: 'SC_9999', source_chapters: []}; // neither source nor membership
+      const unknown = {scene_id: 'SC_X', source_chapters: [99]}; // number with no chapter object
+      const mixed = {scene_id: 'SC_Y', source_chapters: [3, 2]}; // unsorted input must sort
+      const dupUnknown = {scene_id: 'SC_Z', source_chapters: [5, 99, 5, 6]};
+      const emptyInPartition = {scene_id: 'SC_0007', source_chapters: []}; // in CH_0006/0007 partition
+      const chA = {chapter_id: 'CH_A', title: 'Foo'};
+      const ch5Override = {chapter_id: 'CH_9999', source_chapter: 5, title: '身份暴露'};
+      const chs12 = W.ndstgSceneChapters(d, sceneOf('SC_0012'));
+      const chs6 = W.ndstgSceneChapters(d, sceneOf('SC_0006'));
+      const chs3 = W.ndstgSceneChapters(d, sceneOf('SC_0003'));
+      const chs1 = W.ndstgSceneChapters(d, sceneOf('SC_0001'));
+      const noncontig = W.ndstgSceneChapters(d, {scene_id: 'Z', source_chapters: [2, 4]});
+      const unityOf = (o) => W.ndstgSpacetimeLabel(o);
+      console.log(JSON.stringify({
+        sc12: ids(chs12), sc6: ids(chs6), sc3: ids(chs3), sc1: ids(chs1),
+        fallback: ids(W.ndstgSceneChapters(d, nosrc)),
+        emptyInPartition: ids(W.ndstgSceneChapters(d, emptyInPartition)),
+        empty: ids(W.ndstgSceneChapters(d, empty)),
+        unknown: ids(W.ndstgSceneChapters(d, unknown)),
+        dupUnknown: ids(W.ndstgSceneChapters(d, dupUnknown)),
+        mixed: ids(W.ndstgSceneChapters(d, mixed)),
+        nullScene: W.ndstgSceneChapters(d, null),
+        nullProject: W.ndstgSceneChapters(null, sceneOf('SC_0001')),
+        label12full: W.ndstgChapterLabel(chs12), label12short: W.ndstgChapterLabel(chs12, false),
+        label6full: W.ndstgChapterLabel(chs6), label1full: W.ndstgChapterLabel(chs1),
+        label3full: W.ndstgChapterLabel(chs3),
+        labelUnsorted: W.ndstgChapterLabel([chs12[1], chs12[0]]),
+        labelEmpty: W.ndstgChapterLabel([]),
+        labelNullList: W.ndstgChapterLabel(null),
+        labelNonContig: W.ndstgChapterLabel(noncontig, false),
+        labelNonContigFull: W.ndstgChapterLabel(noncontig),
+        labelNoTitle: W.ndstgChapterLabel([{chapter_id: 'CH_0007'}]),
+        labelCHA: W.ndstgChapterLabel([chA]),
+        labelCHAshort: W.ndstgChapterLabel([chA], false),
+        labelOverride: W.ndstgChapterLabel([ch5Override]),
+        labelNullEntry: W.ndstgChapterLabel([null, chs1[0]]),
+        labelNumTitle: W.ndstgChapterLabel([{chapter_id: 'CH_0001', title: 42}]),
+        unityTT: unityOf({spatially_unified: true, temporally_continuous: true}),
+        unityFT: unityOf({spatially_unified: false, temporally_continuous: true}),
+        unityTF: unityOf({spatially_unified: true, temporally_continuous: false}),
+        unityFF: unityOf({spatially_unified: false, temporally_continuous: false}),
+        unityMissing: unityOf({}),
+        unityNull: unityOf(null),
+        unitySuOnly: unityOf({spatially_unified: true}),
+        unityTcOnly: unityOf({temporally_continuous: false}),
+        unityNonBool1: unityOf({spatially_unified: 1, temporally_continuous: "yes"}),
+        unityNonBool0: unityOf({spatially_unified: 0, temporally_continuous: null}),
+        unitySC1: unityOf(sceneOf('SC_0001')),
+        unitySC2: unityOf(sceneOf('SC_0002')),
+        // malformed types must never throw (crashes whole panel today)
+        srcString: ids(W.ndstgSceneChapters(d, {scene_id: 'SC_0001', source_chapters: '1'})),
+        srcNumber: ids(W.ndstgSceneChapters(d, {scene_id: 'SC_0001', source_chapters: 1})),
+        srcObject: ids(W.ndstgSceneChapters(d, {scene_id: 'SC_0001', source_chapters: {0: 1}})),
+        srcNullEntries: ids(W.ndstgSceneChapters(d, {scene_id: 'SC_0001',
+          source_chapters: [null, undefined, 1]})),
+        chapterNullEntries: ids(W.ndstgSceneChapters(
+          {chapters: [null, undefined, ...d.chapters]}, sceneOf('SC_0001'))),
+        chapterStringIds: ids(W.ndstgSceneChapters(
+          {chapters: [{chapter_id: 'CH_0001', scene_ids: 'SC_0001'}]},
+          {scene_id: 'SC_0001'})),
+        chaptersUnsorted: ids(W.ndstgSceneChapters(
+          {chapters: [...d.chapters].reverse()}, sceneOf('SC_0012'))),
+        noThrow: (() => { try {
+          W.ndstgChapterLabel([null, {}, {title: 7}]);
+          W.ndstgSpacetimeLabel({spatially_unified: {}, temporally_continuous: []});
+          W.ndstgSceneChapters({chapters: 'nope'}, {scene_id: 'S', source_chapters: [1]});
+          W.ndstgSceneChapters(d, {scene_id: 'S', source_chapters: [{}]});
+          return true; } catch (e) { return String(e); } })(),
+      }));"""
+    got = run_helpers(tmp_path, body_en)
+    # shipped data: source_chapters is authoritative even where scene_ids disagrees
+    assert got["sc12"] == ["CH_0009", "CH_0010"]   # CH_0010 （第三张纸条） must be reachable
+    assert got["sc6"] == ["CH_0005", "CH_0006"]    # provenance superset of the partition
+    assert got["sc3"] == ["CH_0003", "CH_0004"]    # CH_0004 lists only SC_0004 in scene_ids
+    assert got["sc1"] == ["CH_0001"]
+    assert got["fallback"] == ["CH_0007", "CH_0008"]   # no source_chapters -> scene_ids, sorted
+    assert got["emptyInPartition"] == ["CH_0006", "CH_0007"]  # empty source [] -> fallback too
+    assert got["empty"] == [] and got["unknown"] == [] and got["nullScene"] == [] and got["nullProject"] == []
+    assert got["mixed"] == ["CH_0002", "CH_0003"]      # sorted by chapter number
+    assert got["dupUnknown"] == ["CH_0005", "CH_0006"]  # [5,99,5,6] dedupes, drops unknown 99
+    # en labels: number + records' Chinese titles, no invented translation
+    assert got["label12full"] == "Ch.9–10 第二张纸条/第三张纸条"
+    assert got["label12short"] == "Ch.9–10"
+    assert got["label6full"] == "Ch.5–6 身份暴露/灭口"
+    assert got["label1full"] == "Ch.1 穿越"
+    assert got["label3full"] == "Ch.3–4 系统出现/囚徒困境"
+    assert got["labelUnsorted"] == "Ch.9–10 第二张纸条/第三张纸条"   # defensive internal sort
+    assert got["labelEmpty"] == "" and got["labelNullList"] == ""
+    assert got["labelNonContig"] == "Ch.2, Ch.4"       # non-contiguous numbers never collapse to a range
+    assert got["labelNonContigFull"] == "Ch.2, Ch.4 觉醒者/囚徒困境"
+    assert got["labelNoTitle"] == "Ch.7"               # missing title: number only, no trailing space
+    assert got["labelCHA"] == "Foo"                    # numberless chapter: title only, not dropped
+    assert got["labelCHAshort"] == ""                  # nowhere to put a number that does not exist
+    assert got["labelOverride"] == "Ch.5 身份暴露"      # source_chapter wins over chapter_id digits
+    assert got["labelNullEntry"] == "Ch.1 穿越"        # null entries skipped, no throw
+    assert got["labelNumTitle"] == "Ch.1"              # non-string title ignored (stringify guard)
+    # three-state unity markers: true / false antonym / missing omitted (strict booleans)
+    assert got["unityTT"] == "One place · Continuous time"
+    assert got["unityFT"] == "Across places · Continuous time"
+    assert got["unityTF"] == "One place · Time break"
+    assert got["unityFF"] == "Across places · Time break"
+    assert got["unityMissing"] == "" and got["unityNull"] == ""
+    assert got["unitySuOnly"] == "One place" and got["unityTcOnly"] == "Time break"
+    # present non-boolean unity: silent here, noted at mount
+    assert got["unityNonBool1"] == "" and got["unityNonBool0"] == ""
+    assert got["unitySC1"] == "One place · Time break"        # SC_0001: su=true, tc=false
+    assert got["unitySC2"] == "Across places · Continuous time"  # SC_0002: su=false, tc=true
+    # malformed types: no throw, sane fallbacks
+    assert got["srcString"] == ["CH_0001"]   # non-array source -> scene_ids fallback
+    assert got["srcNumber"] == ["CH_0001"] and got["srcObject"] == ["CH_0001"]
+    assert got["srcNullEntries"] == ["CH_0001"]
+    assert got["chapterNullEntries"] == ["CH_0001"]
+    assert got["chapterStringIds"] == []     # string scene_ids must not substring-match
+    assert got["chaptersUnsorted"] == ["CH_0009", "CH_0010"]
+    assert got["noThrow"] is True
+
+    # --- second pass in zh-CN: every tr() branch executes ---
+    zh = run_helpers(tmp_path, """
+      global.document.documentElement.lang = 'zh-CN';
+      const sceneOf = (id) => d.scenes.find((s) => s.scene_id === id);
+      const chs12 = W.ndstgSceneChapters(d, sceneOf('SC_0012'));
+      const chs1 = W.ndstgSceneChapters(d, sceneOf('SC_0001'));
+      const noncontig = W.ndstgSceneChapters(d, {scene_id: 'Z', source_chapters: [2, 4]});
+      const box20 = W.ndstgFocusBox(d, 20, W.ndstgClusterLayout(d, 20));
+      const chapLabel = W.ndstgChapterLabel(box20.chapters);
+      const sName = box20.scene.title || box20.scene.scene_id;
+      const chapPart = chapLabel ? chapLabel + ' ' : '';
+      console.log(JSON.stringify({
+        label12full: W.ndstgChapterLabel(chs12),
+        label12short: W.ndstgChapterLabel(chs12, false),
+        label1full: W.ndstgChapterLabel(chs1),
+        labelNonContigShort: W.ndstgChapterLabel(noncontig, false),
+        labelNonContigFull: W.ndstgChapterLabel(noncontig),
+        unityTT: W.ndstgSpacetimeLabel({spatially_unified: true, temporally_continuous: true}),
+        unityFT: W.ndstgSpacetimeLabel({spatially_unified: false, temporally_continuous: true}),
+        unityTF: W.ndstgSpacetimeLabel({spatially_unified: true, temporally_continuous: false}),
+        unityFF: W.ndstgSpacetimeLabel({spatially_unified: false, temporally_continuous: false}),
+        frameTitle: '焦点子图 · ' + chapPart + box20.scene.scene_id + ' · ' + sName,
+        frameChapterId: box20.chapter?.chapter_id,
+        frameChapters: (box20.chapters || []).map((c) => c.chapter_id),
+      }));""")
+    assert zh["label12full"] == "第9–10章 第二张纸条/第三张纸条"
+    assert zh["label12short"] == "第9–10章"
+    assert zh["label1full"] == "第1章 穿越"
+    assert zh["labelNonContigShort"] == "第2章、第4章"
+    assert zh["labelNonContigFull"] == "第2章、第4章 觉醒者/囚徒困境"
+    assert zh["unityTT"] == "同一地点 · 时间连续"
+    assert zh["unityFT"] == "跨地点 · 时间连续"
+    assert zh["unityTF"] == "同一地点 · 时间断层"
+    assert zh["unityFF"] == "跨地点 · 时间断层"
+    assert zh["frameTitle"] == "焦点子图 · 第9–10章 第二张纸条/第三张纸条 SC_0012 · 粉红酒店三纸条与狙杀意外"
+    assert zh["frameChapterId"] == "CH_0009"            # first chapter kept for old callers
+    assert zh["frameChapters"] == ["CH_0009", "CH_0010"]
 
 
 def test_shipped_cluster_fallbacks_and_rings(tmp_path):
