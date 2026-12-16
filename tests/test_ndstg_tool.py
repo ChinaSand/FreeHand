@@ -72,7 +72,7 @@ def test_loader_parses_shipped_js_with_concat(demo):
     assert demo["schema"] == "ndstg/4.0-demo"
     assert len(demo["ticks"]) == 20 and len(demo["scenes"]) == 12
     assert len(demo["chapters"]) == 10
-    assert len(demo["entities"]) == 20 and len(demo["edges"]) == 17
+    assert len(demo["entities"]) == 20 and len(demo["edges"]) == 16
     assert demo["ticks"][1]["summary"].startswith("安眠药入睡做梦")
 
 
@@ -238,47 +238,33 @@ def test_loader_deep_nesting_no_recursion_leak(tmp_path):
 
 # --- validate: shipped data -------------------------------------------------
 
-def test_validate_flags_spatial_wrong_endpoint_on_shipped_data(demo):
-    hits = _issues(demo, "NDSTG_SPATIAL_ENDPOINTS")
-    assert [(h.get("edge_id"), h.get("entity_id")) for h in hits] == [("EDGE_SPATIAL_003", "ENT_QINGLING")]
+def test_shipped_data_has_no_spatial_endpoint_failures(demo):
+    assert _issues(demo, "NDSTG_SPATIAL_ENDPOINTS") == []
 
 
-def test_validate_flags_non_enum_directions_on_shipped_data(demo):
-    hits = _issues(demo, "NDSTG_DIRECTION")
-    assert len(hits) == 14
-    assert {h["edge_id"] for h in hits} == {f"EDGE_INT_{n:03d}" for n in range(1, 15)}
+def test_shipped_data_has_no_non_enum_directions(demo):
+    assert _issues(demo, "NDSTG_DIRECTION") == []
 
 
-def test_validate_warns_participant_without_state_on_shipped_data(demo):
-    hits = {(h.get("scene_id"), h.get("entity_id")) for h in _issues(demo, "NDSTG_PARTICIPANT_STATE")}
-    assert hits == {("SC_0004", "ENT_GAOYANG"), ("SC_0005", "ENT_GAOYANG"),
-                    ("SC_0007", "ENT_GAOYANG"), ("SC_0010", "ENT_GAOYANG"),
-                    ("SC_0011", "ENT_GAOYANG")}
-    assert all(h["level"] == "WARN" for h in _issues(demo, "NDSTG_PARTICIPANT_STATE"))
+def test_shipped_data_has_no_participant_state_warns(demo):
+    assert _issues(demo, "NDSTG_PARTICIPANT_STATE") == []
 
 
-def test_validate_warns_location_drift_on_shipped_data(demo):
-    hits = {(h.get("entity_id"), h.get("tick")) for h in _issues(demo, "NDSTG_LOCATION_DRIFT")}
-    assert hits == {("ENT_GAOYANG", 2), ("ENT_HUANGQI", 8)}
-    assert all(h["level"] == "WARN" for h in _issues(demo, "NDSTG_LOCATION_DRIFT"))
+def test_shipped_data_has_no_location_drift_warns(demo):
+    assert _issues(demo, "NDSTG_LOCATION_DRIFT") == []
 
 
-def test_validate_warns_missing_viz_on_shipped_data(demo):
-    hits = _issues(demo, "NDSTG_VIZ")
-    assert len(hits) == 18
-    assert all(h["level"] == "WARN" for h in hits)
-    assert len({h.get("entity_id") for h in hits}) == 12  # every location entity, once per state
+def test_shipped_data_has_no_viz_warns(demo):
+    assert _issues(demo, "NDSTG_VIZ") == []
 
 
 def test_validate_passes_core_invariants_on_shipped_data(demo):
     issues = ndstg.validate_project(demo)
-    failed_checks = {i["check"] for i in issues if i["level"] == "FAIL"}
-    assert failed_checks == {"NDSTG_SPATIAL_ENDPOINTS", "NDSTG_DIRECTION"}
-    assert {i["level"] for i in issues} == {"WARN", "FAIL"}
+    assert issues == []
     summary = ndstg._summarize(issues, getattr(ndstg.validate_project, "last_ran", set()))
-    assert summary["PASS"] == 16 and summary["WARN"] == 25 and summary["FAIL"] == 15
-    assert summary["checks"] == {"PASS": 16, "WARN": 3, "FAIL": 2, "not_run": 0}
-    assert summary["issues"] == {"WARN": 25, "FAIL": 15}
+    assert summary["PASS"] == 21 and summary["WARN"] == 0 and summary["FAIL"] == 0
+    assert summary["checks"] == {"PASS": 21, "WARN": 0, "FAIL": 0, "not_run": 0}
+    assert summary["issues"] == {"WARN": 0, "FAIL": 0}
     for check in ("NDSTG_TICK_SEQUENCE", "NDSTG_TICK_ENTITY", "NDSTG_TICK_EDGE",
                   "NDSTG_SCENE_PARTITION", "NDSTG_CHAPTER_UNION", "NDSTG_LIFESPAN",
                   "NDSTG_SOURCE_CHAPTERS", "NDSTG_STATE_TICK", "NDSTG_STATE_SCENE"):
@@ -456,21 +442,21 @@ def test_validate_exit_codes(tmp_path):
     assert ndstg.cmd_validate(str(tmp_path / "nope.js"), False, io.StringIO()) == 1
 
 
-def test_validate_json_parses_and_reports_fail(tmp_path):
+def test_validate_json_parses_and_reports_clean_shipped_data(tmp_path):
     out = io.StringIO()
     rc = ndstg.cmd_validate(str(DATA_JS), True, out)
-    assert rc == 1
+    assert rc == 0
     assert out.getvalue().count("\n") == 1  # single-line JSON
     payload = json.loads(out.getvalue())
-    assert payload["counts"]["PASS"] == 16
-    assert payload["counts"]["WARN"] == 25
-    assert payload["counts"]["FAIL"] == 15
-    assert payload["counts"]["checks"] == {"PASS": 16, "WARN": 3, "FAIL": 2, "not_run": 0}
-    assert payload["counts"]["issues"] == {"WARN": 25, "FAIL": 15}
-    assert payload["ok"] is False
+    assert payload["counts"]["PASS"] == 21
+    assert payload["counts"]["WARN"] == 0
+    assert payload["counts"]["FAIL"] == 0
+    assert payload["counts"]["checks"] == {"PASS": 21, "WARN": 0, "FAIL": 0, "not_run": 0}
+    assert payload["counts"]["issues"] == {"WARN": 0, "FAIL": 0}
+    assert payload["ok"] is True
     assert "NDSTG_TICK_SEQUENCE" in payload["passed_checks"]
-    assert payload["failed_checks"] == ["NDSTG_SPATIAL_ENDPOINTS", "NDSTG_DIRECTION"]
-    assert any(i.get("edge_id") == "EDGE_SPATIAL_003" for i in payload["issues"])
+    assert payload["failed_checks"] == []
+    assert payload["issues"] == []
 
 
 def test_validate_json_clean_ok(tmp_path):
@@ -529,11 +515,13 @@ def test_validate_malformed_files_never_traceback(tmp_path):
 
 
 def test_validate_only_warnings_exit_zero_end_to_end(demo):
-    # Shipped data minus its two FAIL classes (edges dropped, ticks unclaim
-    # them) leaves only WARNs; the command itself must exit 0.
-    warned = {"project": demo["project"], "entities": demo["entities"], "scenes": demo["scenes"],
-              "chapters": demo["chapters"], "edges": [],
+    # Shipped data is clean; manufacture a WARN (drop one location viz_state,
+    # edges dropped and ticks unclaim them) — the command itself must exit 0.
+    warned = {"project": demo["project"], "entities": copy.deepcopy(demo["entities"]),
+              "scenes": demo["scenes"], "chapters": demo["chapters"], "edges": [],
               "ticks": [{**t, "changed_edges": []} for t in demo["ticks"]]}
+    loc = next(e for e in warned["entities"] if e.get("entity_type") == "location")
+    loc["state_timeline"][0].pop("viz_state", None)
     assert {i["level"] for i in ndstg.validate_project(warned)} == {"WARN"}
     out = io.StringIO()
     assert ndstg.cmd_validate(_write(warned), False, out) == 0
@@ -823,7 +811,7 @@ def test_cli_dispatch(tmp_path, monkeypatch):
     f.write_text(json.dumps(_minimal_project()), encoding="utf-8")
     monkeypatch.setenv("FREEHAND_HOME", str(tmp_path / "home"))
     assert cli.main(["ndstg", "validate", str(f)]) == 0
-    assert cli.main(["ndstg", "validate", str(DATA_JS)]) == 1
+    assert cli.main(["ndstg", "validate", str(DATA_JS)]) == 0
     assert cli.main(["ndstg", "eval", str(f), "--tick", "1"]) == 0
     assert cli.main(["ndstg", "eval", str(f), "--tick", "99"]) == 1
     assert cli.main(["ndstg", "audit", str(f), "--chapters", f"{tmp_path}:1-2"]) == 1  # no chapters there

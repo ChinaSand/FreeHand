@@ -108,7 +108,7 @@ window.freehandNdstgDemo = {
         "time_relation": "present",
         "time_flow": "normal"
       },
-      "changed_entities": ["ENT_HUANGQI", "ENT_QINGLING", "LOC_CLASSROOM"],
+      "changed_entities": ["ENT_GAOYANG", "ENT_HUANGQI", "ENT_QINGLING", "LOC_CLASSROOM"],
       "changed_edges": ["EDGE_INT_004"],
       "summary": "走廊里青灵揪住高阳衣领指控其杀人；黄警官（三天前深夜开枪击毙“精神病人”、把高阳“救”下的警察，第4章点名黄琦）拦下高阳，以“配合警察问话”为由将其带往另一办公室——囚徒困境。"
     },
@@ -120,7 +120,7 @@ window.freehandNdstgDemo = {
         "time_relation": "present",
         "time_flow": "normal"
       },
-      "changed_entities": ["ENT_HUANGQI", "LOC_TEACHING_OFFICE"],
+      "changed_entities": ["ENT_GAOYANG", "ENT_HUANGQI", "LOC_TEACHING_OFFICE"],
       "changed_edges": [],
       "summary": "黄警官笔录问询：李薇薇关系、约会分开时间、监控损坏等；高阳以被虫咬掩饰脸伤，黄警官拍肩“节哀顺变”结束问话。"
     },
@@ -157,7 +157,7 @@ window.freehandNdstgDemo = {
         "time_relation": "present",
         "time_flow": "normal"
       },
-      "changed_entities": ["ENT_HUANGQI", "ENT_QINGLING", "LOC_PARK"],
+      "changed_entities": ["ENT_GAOYANG", "ENT_HUANGQI", "ENT_QINGLING", "LOC_PARK"],
       "changed_edges": ["EDGE_INT_008"],
       "summary": "青灵与高阳跟踪黄警官至街心公园，高阳出灌木丛喊住黄警官吸引注意，青灵以金属控制令监控失效（第6章：两秒后轻轻一握拳，监控红点消失）并俯冲出刀。"
     },
@@ -220,7 +220,7 @@ window.freehandNdstgDemo = {
         "time_relation": "present",
         "time_flow": "normal"
       },
-      "changed_entities": ["ENT_QINGLING", "LOC_ALLEY"],
+      "changed_entities": ["ENT_GAOYANG", "ENT_QINGLING", "LOC_ALLEY"],
       "changed_edges": [],
       "summary": "青灵取出两件黑色卫衣、鸭舌帽与口罩让二人换装，拆开第一张纸条：将按纸条去青扬大桥东桥头取物。"
     },
@@ -232,8 +232,8 @@ window.freehandNdstgDemo = {
         "time_relation": "present",
         "time_flow": "normal"
       },
-      "changed_entities": ["ENT_QINGLING", "LOC_QINGYANG_BRIDGE_EAST"],
-      "changed_edges": ["EDGE_INT_012", "EDGE_SPATIAL_002", "EDGE_SPATIAL_003"],
+      "changed_entities": ["ENT_GAOYANG", "ENT_QINGLING", "LOC_QINGYANG_BRIDGE_EAST"],
+      "changed_edges": ["EDGE_INT_012", "EDGE_SPATIAL_002"],
       "summary": "青灵以【金属】能力（感知极限20米、控制极限10米/10公斤）从江中拉起长方形铁盒，内藏黑色狙击枪（M82A1，系统观测耗1幸运点）；高阳背上沉重背包。"
     },
     {
@@ -258,7 +258,6 @@ window.freehandNdstgDemo = {
       },
       "changed_entities": [
         "ENT_GAOYANG",
-        "ENT_HUANGQI",
         "ENT_QINGLING",
         "ENT_WANGZIKAI",
         "LOC_PINK_HOTEL",
@@ -352,7 +351,7 @@ window.freehandNdstgDemo = {
         "time_relation": "past_bg",
         "time_flow": "normal"
       },
-      "spatially_unified": true,
+      "spatially_unified": false,
       "temporally_continuous": false,
       "tick_range": [1, 2],
       "primary_location_id": "LOC_NIGHT_ROAD",
@@ -665,6 +664,36 @@ window.freehandNdstgDemo = {
           }
         },
         {
+          "tick": 8,
+          "scene_id": "SC_0004",
+          "location_id": "LOC_CLASSROOM",
+          "type": "state",
+          "change_summary": "在教室走廊被青灵揪住衣领指控杀人，黄警官拍肩以配合警察问话为由将其带往另一办公室。",
+          "type_attrs": {
+            "身份": "觉醒者",
+            "觉醒状态": "觉醒"
+          },
+          "viz_state": {
+            "color": "#f2c14e",
+            "status_tag": "被带往问话"
+          }
+        },
+        {
+          "tick": 9,
+          "scene_id": "SC_0005",
+          "location_id": "LOC_TEACHING_OFFICE",
+          "type": "state",
+          "change_summary": "在教导处坐下接受黄警官单独笔录，答与李薇薇是青梅竹马、昨天下午一直在一起、快十一点分开，并称最后一段路监控可证。",
+          "type_attrs": {
+            "身份": "觉醒者",
+            "觉醒状态": "觉醒"
+          },
+          "viz_state": {
+            "color": "#f2c14e",
+            "status_tag": "笔录问询"
+          }
+        },
+        {
           "tick": 10,
           "scene_id": "SC_0006",
           "location_id": "LOC_FUNERAL_TEAROOM",
@@ -677,6 +706,21 @@ window.freehandNdstgDemo = {
           "viz_state": {
             "color": "#f2c14e",
             "status_tag": "得知真相"
+          }
+        },
+        {
+          "tick": 12,
+          "scene_id": "SC_0007",
+          "location_id": "LOC_PARK",
+          "type": "state",
+          "change_summary": "随青灵打车跟踪黄警官至街心公园，潜入灌木丛后听青灵指挥走出喊住他分散注意。",
+          "type_attrs": {
+            "身份": "觉醒者",
+            "觉醒状态": "觉醒"
+          },
+          "viz_state": {
+            "color": "#f2c14e",
+            "status_tag": "喊住目标"
           }
         },
         {
@@ -713,6 +757,36 @@ window.freehandNdstgDemo = {
           "viz_state": {
             "color": "#f2c14e",
             "status_tag": "加点运气30"
+          }
+        },
+        {
+          "tick": 17,
+          "scene_id": "SC_0010",
+          "location_id": "LOC_ALLEY",
+          "type": "state",
+          "change_summary": "下晚自习后到学校附近无摄像头小巷，换上青灵取出的黑色卫衣、鸭舌帽与口罩，准备拆第一张纸条出发。",
+          "type_attrs": {
+            "身份": "觉醒者",
+            "觉醒状态": "觉醒"
+          },
+          "viz_state": {
+            "color": "#f2c14e",
+            "status_tag": "换装出发"
+          }
+        },
+        {
+          "tick": 18,
+          "scene_id": "SC_0011",
+          "location_id": "LOC_QINGYANG_BRIDGE_EAST",
+          "type": "state",
+          "change_summary": "在东桥头从身后环抱青灵往江面方向增援约一米，助其拉起江中铁盒，事后背上青灵递来的背包。",
+          "type_attrs": {
+            "身份": "觉醒者",
+            "觉醒状态": "觉醒"
+          },
+          "viz_state": {
+            "color": "#f2c14e",
+            "status_tag": "环抱增援"
           }
         },
         {
@@ -1038,7 +1112,7 @@ window.freehandNdstgDemo = {
       "aliases": ["黄警官"],
       "entity_type": "character",
       "layer": "factual",
-      "lifespan_ticks": [8, 20],
+      "lifespan_ticks": [8, 15],
       "viz_base": {
         "shape": "circle",
         "size": 11,
@@ -1051,7 +1125,7 @@ window.freehandNdstgDemo = {
         {
           "tick": 8,
           "scene_id": "SC_0004",
-          "location_id": "LOC_TEACHING_OFFICE",
+          "location_id": "LOC_CLASSROOM",
           "type": "state",
           "change_summary": "穿警服的寸头男人拦住高阳，自称要其“配合警察问话”，单独带往另一办公室。",
           "type_attrs": {
@@ -1169,21 +1243,6 @@ window.freehandNdstgDemo = {
           "viz_state": {
             "color": "#e0a458",
             "status_tag": "委托纸条"
-          }
-        },
-        {
-          "tick": 20,
-          "scene_id": "SC_0012",
-          "location_id": "LOC_PINK_HOTEL",
-          "type": "state",
-          "change_summary": "作为委托方现身2号观光台区域（与身边女人同框），其女人被狙瞬间王子凯黑影挡枪；黄警官本人未在第10章正面出场，此点仅标记委托链位置。",
-          "type_attrs": {
-            "身份": "觉醒者（委托方）",
-            "觉醒状态": "觉醒（枪神41）"
-          },
-          "viz_state": {
-            "color": "#e0a458",
-            "status_tag": "委托方"
           }
         }
       ]
@@ -1303,6 +1362,10 @@ window.freehandNdstgDemo = {
           "type_attrs": {
             "区域": "山青区",
             "时段": "18岁生日当晚"
+          },
+          "viz_state": {
+            "color": "#9aa5b1",
+            "status_tag": "事故现场"
           }
         }
       ]
@@ -1332,6 +1395,10 @@ window.freehandNdstgDemo = {
           "type_attrs": {
             "区域": "山青区",
             "时段": "周末下午2点"
+          },
+          "viz_state": {
+            "color": "#9aa5b1",
+            "status_tag": "约会等待"
           }
         },
         {
@@ -1343,6 +1410,10 @@ window.freehandNdstgDemo = {
           "type_attrs": {
             "区域": "山青区",
             "时段": "周末下午至深夜"
+          },
+          "viz_state": {
+            "color": "#9aa5b1",
+            "status_tag": "转往夜路"
           }
         }
       ]
@@ -1372,6 +1443,10 @@ window.freehandNdstgDemo = {
           "type_attrs": {
             "区域": "山青区殡仪馆",
             "时段": "傍晚7点遗体告别会"
+          },
+          "viz_state": {
+            "color": "#9aa5b1",
+            "status_tag": "茶水间摊牌"
           }
         },
         {
@@ -1383,6 +1458,10 @@ window.freehandNdstgDemo = {
           "type_attrs": {
             "区域": "山青区殡仪馆",
             "时段": "傍晚7点遗体告别会后"
+          },
+          "viz_state": {
+            "color": "#9aa5b1",
+            "status_tag": "试探结束"
           }
         }
       ]
@@ -1412,6 +1491,10 @@ window.freehandNdstgDemo = {
           "type_attrs": {
             "区域": "高阳家中",
             "时段": "夜袭后同一深夜"
+          },
+          "viz_state": {
+            "color": "#9aa5b1",
+            "status_tag": "卧室夜访"
           }
         }
       ]
@@ -1441,6 +1524,10 @@ window.freehandNdstgDemo = {
           "type_attrs": {
             "区域": "山青区学校",
             "时段": "次日上午早自习后"
+          },
+          "viz_state": {
+            "color": "#9aa5b1",
+            "status_tag": "噩耗教室"
           }
         },
         {
@@ -1452,6 +1539,10 @@ window.freehandNdstgDemo = {
           "type_attrs": {
             "区域": "山青区学校",
             "时段": "次日上午"
+          },
+          "viz_state": {
+            "color": "#9aa5b1",
+            "status_tag": "走廊对峙"
           }
         }
       ]
@@ -1481,6 +1572,10 @@ window.freehandNdstgDemo = {
           "type_attrs": {
             "区域": "山青区学校教导处",
             "时段": "上午9点"
+          },
+          "viz_state": {
+            "color": "#9aa5b1",
+            "status_tag": "笔录问询"
           }
         }
       ]
@@ -1510,6 +1605,10 @@ window.freehandNdstgDemo = {
           "type_attrs": {
             "区域": "山青区街心公园",
             "时段": "深夜10点后"
+          },
+          "viz_state": {
+            "color": "#9aa5b1",
+            "status_tag": "公园伏击"
           }
         },
         {
@@ -1521,6 +1620,10 @@ window.freehandNdstgDemo = {
           "type_attrs": {
             "区域": "山青区街心公园",
             "时段": "凌晨"
+          },
+          "viz_state": {
+            "color": "#9aa5b1",
+            "status_tag": "收刀转场"
           }
         }
       ]
@@ -1550,6 +1653,10 @@ window.freehandNdstgDemo = {
           "type_attrs": {
             "区域": "三医院附近小巷口",
             "时段": "凌晨2点"
+          },
+          "viz_state": {
+            "color": "#9aa5b1",
+            "status_tag": "夜宵摊坦白"
           }
         },
         {
@@ -1561,6 +1668,10 @@ window.freehandNdstgDemo = {
           "type_attrs": {
             "区域": "三医院附近小巷口",
             "时段": "凌晨2点后"
+          },
+          "viz_state": {
+            "color": "#9aa5b1",
+            "status_tag": "纸条交付"
           }
         }
       ]
@@ -1590,6 +1701,10 @@ window.freehandNdstgDemo = {
           "type_attrs": {
             "区域": "高阳家",
             "时段": "半夜至次日白天"
+          },
+          "viz_state": {
+            "color": "#9aa5b1",
+            "status_tag": "家中系统"
           }
         }
       ]
@@ -1619,6 +1734,10 @@ window.freehandNdstgDemo = {
           "type_attrs": {
             "区域": "学校附近",
             "时段": "下晚自习后"
+          },
+          "viz_state": {
+            "color": "#9aa5b1",
+            "status_tag": "小巷换装"
           }
         }
       ]
@@ -1648,6 +1767,10 @@ window.freehandNdstgDemo = {
           "type_attrs": {
             "区域": "粉红酒店五楼",
             "时段": "当晚至次日清晨6点"
+          },
+          "viz_state": {
+            "color": "#9aa5b1",
+            "status_tag": "酒店开房"
           }
         },
         {
@@ -1659,6 +1782,10 @@ window.freehandNdstgDemo = {
           "type_attrs": {
             "区域": "粉红酒店五楼",
             "时段": "次日清晨6点"
+          },
+          "viz_state": {
+            "color": "#9aa5b1",
+            "status_tag": "清晨狙击"
           }
         }
       ]
@@ -1688,6 +1815,10 @@ window.freehandNdstgDemo = {
           "type_attrs": {
             "区域": "山青区–飞扬区（跨离江）",
             "时段": "深夜"
+          },
+          "viz_state": {
+            "color": "#9aa5b1",
+            "status_tag": "桥下取盒"
           }
         }
       ]
@@ -1728,7 +1859,7 @@ window.freehandNdstgDemo = {
           "scene_id": "SC_0012",
           "location_id": "LOC_PINK_HOTEL",
           "type": "state",
-          "change_summary": "弧段收束时该规则仍支配行动：青灵与高阳按“只跟人打交道才可信”行事（第10章收束点）。",
+          "change_summary": "青灵执行第三张纸条狙杀观光台女人：二人按万分之一比例推断黄警官老婆大概率是兽（第10章），该推测语境下规则仍支配行动。",
           "type_attrs": {
             "规则": "兽只杀觉醒者",
             "比例": "人:兽 = 1:10000（10000个兽中才有1个人；接触者约99.99%为兽）"
@@ -1776,7 +1907,7 @@ window.freehandNdstgDemo = {
           "scene_id": "SC_0012",
           "location_id": "LOC_PINK_HOTEL",
           "type": "state",
-          "change_summary": "弧段收束：序号规则仍在——青灵以20号【金属】执行狙杀委托，高阳199号【幸运】在旁（第10章）。",
+          "change_summary": "青灵以20号【金属】能力取出的狙击枪在本tick架狙开枪，高阳199号【幸运】在旁（第9章取枪、第10章开枪）。",
           "type_attrs": {
             "规则": "共199个天赋，数字越小越强",
             "关联": "高阳天赋【幸运】序列199"
@@ -1842,31 +1973,6 @@ window.freehandNdstgDemo = {
       ]
     },
     {
-      "edge_id": "EDGE_SPATIAL_003",
-      "source_id": "LOC_QINGYANG_BRIDGE_EAST",
-      "target_id": "ENT_QINGLING",
-      "edge_category": "spatial_topology",
-      "viz_edge": {
-        "color": "#9aa5b1",
-        "width": 1.2,
-        "dash": "5 4"
-      },
-      "state_timeline": [
-        {
-          "tick": 18,
-          "scene_id": "SC_0011",
-          "relation_type": "金属感知覆盖",
-          "direction": "undirected",
-          "factual_detail": "青灵在东桥头以环抱姿势将金属控制距离再拉近约一米，从江水下捞起超限重的铁盒。",
-          "spatial_relation": {
-            "relative_direction": "桥底河堤至江面之下",
-            "distance_tier": "感知20米/控制10米，铁盒超标靠高阳环抱增援",
-            "connectivity": "金属能力与桥下江面的空间作用"
-          }
-        }
-      ]
-    },
-    {
       "edge_id": "EDGE_INT_001",
       "source_id": "ENT_LIWEIWEI",
       "target_id": "ENT_GAOYANG",
@@ -1881,7 +1987,7 @@ window.freehandNdstgDemo = {
           "tick": 4,
           "scene_id": "SC_0002",
           "relation_type": "袭击",
-          "direction": "LIWEIVI->GAOYANG",
+          "direction": "directed",
           "factual_detail": "李薇薇手臂鳞片化触手钻入高阳口鼻耳道并掐颈提起，令其头颅承受挤压，自称“你是我遇到的第一个觉醒者”。"
         }
       ]
@@ -1901,7 +2007,7 @@ window.freehandNdstgDemo = {
           "tick": 5,
           "scene_id": "SC_0002",
           "relation_type": "刺杀救援",
-          "direction": "QINGLING->LIWEIVI",
+          "direction": "directed",
           "factual_detail": "青灵自李薇薇身后以唐刀刺穿其心脏（刀身不沾血），并以指划刃将唐刀折叠收入次元空间，喝退高阳站到身后。"
         }
       ]
@@ -1921,7 +2027,7 @@ window.freehandNdstgDemo = {
           "tick": 6,
           "scene_id": "SC_0003",
           "relation_type": "身份测试",
-          "direction": "QINGLING->GAOYANG",
+          "direction": "directed",
           "factual_detail": "卧室夜访：青灵跳上床压制高阳投怀送抱设试，见高阳抵抗并质疑后起身穿衣，枕下匕首飞回其手——她事后解释“你要没反应，才杀你”（兽没有真正的生殖系统，确认高阳是人），" +
             "留下特效药叮嘱处理掉（判别依据按第4章原文，不提前引用第10章的生理反应说法）。"
         }
@@ -1942,7 +2048,7 @@ window.freehandNdstgDemo = {
           "tick": 8,
           "scene_id": "SC_0004",
           "relation_type": "演戏指控",
-          "direction": "QINGLING->GAOYANG",
+          "direction": "directed",
           "factual_detail": "走廊里青灵揪住高阳衣领，认真演作指控其杀害李薇薇、会让警察严查；高阳由此意识到她在自保卖队友。"
         }
       ]
@@ -1962,7 +2068,7 @@ window.freehandNdstgDemo = {
           "tick": 10,
           "scene_id": "SC_0006",
           "relation_type": "摊牌告知",
-          "direction": "QINGLING->GAOYANG",
+          "direction": "directed",
           "factual_detail": "茶水间内青灵坦白双重人格、人兽1:10000比例（10000个兽中才有1个人）与“只杀觉醒者”规则，并以指尖飞出的刀片抵住高阳脖子自证。"
         }
       ]
@@ -1982,7 +2088,7 @@ window.freehandNdstgDemo = {
           "tick": 11,
           "scene_id": "SC_0006",
           "relation_type": "试探盘问",
-          "direction": "HUANGQI->QINGLING",
+          "direction": "directed",
           "factual_detail": "黄警官倚在饮水机旁追问二人刚在聊什么“兽、规则”，高阳以求生游戏搪塞；青灵判断其若为嗔兽必想独食。"
         }
       ]
@@ -2002,7 +2108,7 @@ window.freehandNdstgDemo = {
           "tick": 10,
           "scene_id": "SC_0006",
           "relation_type": "规则揭示",
-          "direction": "RULE->GAOYANG",
+          "direction": "directed",
           "factual_detail": "青灵揭示1:10000的人兽比例（10000个兽中才有1个人）与“兽只杀觉醒者”的规则，高阳意识到家人朋友99.99%可能是兽，恐惧缠身。"
         }
       ]
@@ -2022,7 +2128,7 @@ window.freehandNdstgDemo = {
           "tick": 12,
           "scene_id": "SC_0007",
           "relation_type": "跟踪伏击",
-          "direction": "QINGLING->HUANGQI",
+          "direction": "directed",
           "factual_detail": "青灵与高阳在咖啡馆等候、保持五十米尾随黄警官至公园腹地，青灵以金属控制令监控失效，高阳出面喊住黄警官，青灵俯冲出刀。"
         }
       ]
@@ -2042,7 +2148,7 @@ window.freehandNdstgDemo = {
           "tick": 14,
           "scene_id": "SC_0008",
           "relation_type": "坦白告知",
-          "direction": "HUANGQI->GAOYANG",
+          "direction": "directed",
           "factual_detail": "麻辣烫摊上黄警官坦言三天前被他击毙的“精神病人”也是觉醒者（天赋嗅觉175，因闻到自己身边皆是兽而崩溃），向高阳致歉并解释当时的不得不为。"
         }
       ]
@@ -2062,7 +2168,7 @@ window.freehandNdstgDemo = {
           "tick": 14,
           "scene_id": "SC_0008",
           "relation_type": "情报披露",
-          "direction": "HUANGQI->QINGLING",
+          "direction": "directed",
           "factual_detail": "黄警官指出青灵的天赋应为【金属】序列20并拥有【刀神】32，称其很强；并透露天赋共199个、数字越小越强，自己是【枪神】41。"
         }
       ]
@@ -2082,7 +2188,7 @@ window.freehandNdstgDemo = {
           "tick": 15,
           "scene_id": "SC_0008",
           "relation_type": "条件委托",
-          "direction": "HUANGQI->GAOYANG",
+          "direction": "directed",
           "factual_detail": "黄警官以50位之后序列表与两个问题为条件（他先出一个问题，青灵接过纸条时改口两个问题），请二人替他办件事，写下三张纸条约明晚拆第一张、完成一件再拆下一张。"
         }
       ]
@@ -2102,7 +2208,7 @@ window.freehandNdstgDemo = {
           "tick": 18,
           "scene_id": "SC_0011",
           "relation_type": "协作取物",
-          "direction": "QINGLING->GAOYANG",
+          "direction": "directed",
           "factual_detail": "青灵在东桥头以金属能力拉江中铁盒，令高阳从身后环抱（泰坦尼克号姿势）增援拉力，合力将超标铁盒拔出水面。"
         }
       ]
@@ -2122,7 +2228,7 @@ window.freehandNdstgDemo = {
           "tick": 19,
           "scene_id": "SC_0012",
           "relation_type": "借证开房",
-          "direction": "QINGLING->WANGZIKAI",
+          "direction": "directed",
           "factual_detail": "粉红酒店登记缺身份证，青灵当街拦住王子凯直接搜身取走其身份证，拉高阳登记入住。"
         }
       ]
@@ -2142,7 +2248,7 @@ window.freehandNdstgDemo = {
           "tick": 20,
           "scene_id": "SC_0012",
           "relation_type": "狙杀委托执行",
-          "direction": "QINGLING->HUANGQI",
+          "direction": "directed",
           "factual_detail": "第三张纸条命6点在2号观景台杀黄警官身边的女人；青灵从501窗架狙开枪，欲杀目标经推测为黄警官妻子，枪口瞬间被黑影挡住，子弹打中人影——王子凯（第10章只写黑影从天而降，" +
             "绳索倒挂见第11章）。"
         }

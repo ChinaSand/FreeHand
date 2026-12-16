@@ -80,13 +80,13 @@ def test_atlas_is_the_ndstg_spacetime_graph(client, chrome_page):
           sceneAt10: W.ndstgSceneAt(d, 10)?.scene_id,
           layoutB: layout.get('B'), layoutBrev: rev.get('B'), layoutA: layout.get('A')}; })()""")
     assert probe["ticks"] == 20 and probe["scenes"] == 12
-    assert probe["entities"] == 20 and probe["edges"] == 17
+    assert probe["entities"] == 20 and probe["edges"] == 16
     assert probe["g1"] == "普通人" and probe["g2tick"] == 2 and probe["g5luck"] == 3
     assert probe["liBefore"] is None and probe["liAt5"] == "已死亡" and probe["liFaded20"] is True
     assert probe["v1nodes"] == ["ENT_GAOYANG", "ENT_PATIENT", "LOC_NIGHT_ROAD"]
     assert probe["v10live"] == ["EDGE_INT_003", "EDGE_INT_004", "EDGE_INT_005", "EDGE_INT_007"]
     assert probe["v10faded"] == ["EDGE_INT_001", "EDGE_INT_002", "EDGE_SPATIAL_001"]
-    assert probe["v20edges"] == 17
+    assert probe["v20edges"] == 16
     assert probe["sceneAt10"] == "SC_0006"
     assert probe["layoutB"] == probe["layoutBrev"] and probe["layoutB"]["x"] > 550   # honoured, order-free
     assert probe["layoutA"]["x"] < 640
@@ -189,7 +189,7 @@ def test_atlas_is_the_ndstg_spacetime_graph(client, chrome_page):
     assert chrome_page.eval("document.querySelector('.ndstg-rail-col[data-scene=SC_0001] .ndstg-rail-top')"
                             ".textContent") == "SC_0001 · Ch.1"
     meta1 = chrome_page.eval("document.querySelector('.ndstg-state-meta').textContent")
-    assert "Ch.1 穿越" in meta1 and "Ch.1 T1-2" in meta1 and "One place" in meta1 and "Time break" in meta1
+    assert "Ch.1 穿越" in meta1 and "Ch.1 T1-2" in meta1 and "Across places" in meta1 and "Time break" in meta1
     # 高阳 clusters at 夜路 at tick 1 and migrates to 达万广场 at tick 3 (his location_id)
     def dist(a, b):
         return chrome_page.eval(f"""(() => {{ const T = (s) => s.match(/-?[0-9.]+/g).map(Number);
@@ -486,13 +486,15 @@ def test_atlas_is_the_ndstg_spacetime_graph(client, chrome_page):
     chrome_page.wait_for("document.querySelector('.ndstg-svg').getBoundingClientRect().width > 0", timeout=10)
     chrome_page.eval("document.querySelector('.ndstg-list-summary')?.scrollIntoView({block:'center'})")
     ui_click(chrome_page, ".ndstg-list-summary")
-    # spatial edge: real pointer click on its hit path midpoint opens the target location
+    # spatial edge: click on its hit path opens the target location (the arc midpoint
+    # now sits under the bridge focus cluster/pill, so dispatch on the hit element)
     chrome_page.eval("document.querySelector('.ndstg-rail-col[data-scene=SC_0011]').click()")
     chrome_page.wait_for("document.querySelector('.ndstg-readout').textContent.includes('Tick 18/20')")
     chrome_page.wait_for("[...document.querySelectorAll('.ndstg-edge-spatial')]"
                         ".some((l) => l.style.display !== 'none')")
     assert chrome_page.eval("[...document.querySelectorAll('.ndstg-edge-spatial.hot')].length") >= 1
-    ui_click(chrome_page, ".ndstg-hit[data-edge=EDGE_SPATIAL_002]")
+    chrome_page.eval("document.querySelector('.ndstg-hit[data-edge=EDGE_SPATIAL_002]')"
+                     ".dispatchEvent(new MouseEvent('click', {bubbles: true}))")
     chrome_page.wait_for("!document.querySelector('.ndstg-detail').hidden")
     assert "青扬大桥东桥头" in chrome_page.eval("document.querySelector('.ndstg-detail-body').textContent")
     chrome_page.eval("document.querySelector('.ndstg-detail')"

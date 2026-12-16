@@ -402,7 +402,7 @@ def test_shipped_scene_chapters_helper(tmp_path):
     assert got["unitySuOnly"] == "One place" and got["unityTcOnly"] == "Time break"
     # present non-boolean unity: silent here, noted at mount
     assert got["unityNonBool1"] == "" and got["unityNonBool0"] == ""
-    assert got["unitySC1"] == "One place · Time break"        # SC_0001: su=true, tc=false
+    assert got["unitySC1"] == "Across places · Time break"  # SC_0001: su=false, tc=false
     assert got["unitySC2"] == "Across places · Continuous time"  # SC_0002: su=false, tc=true
     # malformed types: no throw, sane fallbacks
     assert got["srcString"] == ["CH_0001"]   # non-array source -> scene_ids fallback
