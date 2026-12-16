@@ -498,7 +498,8 @@
   // NDSTG v4.0 demo project (window.freehandNdstgDemo, ndstg-data.js): pure slicing helpers
   // shared by the panel and offline tests. A tick is an atom of entity-state change; a scene is a
   // spatially/temporally unified stretch; a chapter aggregates scenes. Entities appear at their
-  // first state point and grey out after lifespan_ticks ends (deaths stay visible, faded).
+  // first state point and grey out after lifespan_ticks ends (deaths stay visible, faded);
+  // locations are the exception in the renderer (permanent anchors, see ndstgClusterLayout).
   const NDSTG_W = 640, NDSTG_H = 400;
   const ndstgTypeColor = { character: "#5b8def", location: "#9aa5b1",
     faction_or_rule: "#8a3324", item: "#e0a458" };
@@ -565,7 +566,8 @@
   // FCS sandbox world: authored canvas_pos (the 640x400 viewBox above) remapped into a larger
   // world so anchor cards and character pills have room to cluster. Locations are permanent
   // anchors once appeared; everyone else clusters around the anchor named by their current
-  // state's location_id and migrates when the tick moves them (the FCS tier-0 recipe, scaled).
+  // state's location_id and migrates when the tick moves them (angles/radii are FreeHand's own,
+  // loosely inspired by the FCS tier-0 layout — see the OpenSpec design adaptation table).
   const NDSTG_W2 = 880, NDSTG_H2 = 560;
   const ndstgFocusAngles = (n) => n <= 0 ? [] : n === 1 ? [-55] : n === 2 ? [-35, -145]
     : n === 3 ? [-25, -90, -155] : [...Array(n)].map((_, i) => -90 + i * 360 / n);
@@ -1054,7 +1056,8 @@
           cursor = Math.min(chosenScene.tick_range[1], Math.max(chosenScene.tick_range[0], cursor));
         cursor = Math.min(maxTick, Math.max(minTick, cursor));
       };
-      // ---- sandbox graph: anchors, focus frame, three edge classes (ids, never positions)
+      // ---- sandbox graph: anchors, focus frame, three edge classes (DOM keyed by id; positions
+      // are recomputed per tick by ndstgClusterLayout in draw())
       const fig = svgEl("svg", { viewBox: `0 0 ${NDSTG_W2} ${NDSTG_H2}`, class: "ndstg-svg", role: "group",
         "aria-label": tr("Narrative spacetime graph", "叙事时空图谱") });
       const viewport = svgEl("g", { class: "ndstg-viewport" });
@@ -1086,7 +1089,8 @@
       const edgeCurve = (A, B, bow, lift = 0) => {
         const mx = (A.x + B.x) / 2, my = (A.y + B.y) / 2;
         const dx = B.x - A.x, dy = B.y - A.y, len = Math.hypot(dx, dy) || 1;
-        return `M${A.x},${A.y} Q${(mx - dy / len * bow).toFixed(1)},${(my + dx / len * bow - lift).toFixed(1)} ${B.x},${B.y}`;
+        const cx = mx - dy / len * bow, cy = my + dx / len * bow - lift;
+        return `M${A.x},${A.y} Q${cx.toFixed(1)},${cy.toFixed(1)} ${B.x},${B.y}`;
       };
       const pillFor = (x, y, textValue, cls) => {
         const g = svgEl("g", { class: `ndstg-pill ${cls}`, "pointer-events": "none" });
@@ -1143,7 +1147,7 @@
           const pin = svgEl("path", { class: "ndstg-pin", d: pinPath,
             transform: "translate(-78,-11) scale(0.9)", fill: "none" });
           const nm = svgEl("text", { class: "ndstg-anchor-name", x: -50, y: 5 });
-          nm.textContent = nodeName;
+          nm.textContent = nodeName.length > 7 ? `${nodeName.slice(0, 7)}…` : nodeName;
           g.append(rec.shape, pin, nm);
           rec.nameEl = nm;
         } else if (entity.entity_type === "character") {
@@ -1197,11 +1201,11 @@
       let lastLayout = null, lastBox = null;
       const fitView = () => {
         const r = fig.getBoundingClientRect();
-        if (!r.width || !lastLayout) return;
+        if (!r.width || !r.height || !lastLayout) return;
         const box = lastBox, sx = r.width / NDSTG_W2, sy = r.height / NDSTG_H2;
         const padS = Math.min(sx, sy) * 0.94;
         if (box) {
-          const k = Math.min(2, Math.max(0.4, Math.min(r.width / box.w, r.height / box.h) * 0.88));
+          const k = Math.min(2, Math.max(0.4, Math.min(NDSTG_W2 / box.w, NDSTG_H2 / box.h) * 0.88));
           view = { k, x: (NDSTG_W2 - box.w * k) / 2 - box.x * k,
             y: Math.max(8, (NDSTG_H2 - box.h * k) / 2 - box.y * k) };
         } else view = { k: Math.min(2, Math.max(0.4, padS)), x: 0, y: 0 };
@@ -1210,14 +1214,21 @@
       const zoomBy = (f) => { view.k = Math.min(2, Math.max(0.4, view.k * f)); applyView(); };
       let drag = null;
       fig.addEventListener("pointerdown", (e) => {
-        if (e.target.closest(".ndstg-node") || e.target.closest(".ndstg-hit")) return;
+        const cls = typeof e.target.className === "string" ? e.target.className
+          : e.target.className?.baseVal || "";
+        const onNode = e.target.closest?.(".ndstg-node, .ndstg-hit")
+          || /(^|\s)(ndstg-node|ndstg-hit)(\s|$)/.test(cls)
+          || e.target.parentElement?.closest?.(".ndstg-node, .ndstg-hit");
+        if (onNode) return;
         drag = { sx: e.clientX, sy: e.clientY, vx: view.x, vy: view.y };
-        fig.setPointerCapture(e.pointerId);
+        try { fig.setPointerCapture(e.pointerId); } catch { /* synthetic pointer without capture */ }
         fig.classList.add("grabbing");
       });
       fig.addEventListener("pointermove", (e) => {
         if (!drag) return;
-        const r = fig.getBoundingClientRect(), s = NDSTG_W2 / r.width;
+        const r = fig.getBoundingClientRect();
+        if (!r.width || !r.height) return;
+        const s = NDSTG_W2 / r.width;
         view.x = drag.vx + (e.clientX - drag.sx) * s;
         view.y = drag.vy + (e.clientY - drag.sy) * s;
         applyView();
@@ -1228,6 +1239,7 @@
       fig.addEventListener("wheel", (e) => {
         e.preventDefault();
         const r = fig.getBoundingClientRect();
+        if (!r.width || !r.height) return;
         const px = (e.clientX - r.left) / r.width * NDSTG_W2, py = (e.clientY - r.top) / r.height * NDSTG_H2;
         const f = e.deltaY < 0 ? 1.12 : 1 / 1.12;
         const k = Math.min(2, Math.max(0.4, view.k * f));
@@ -1289,25 +1301,30 @@
             if (!body.querySelector(".ndstg-play-error")) {
               const note = el("p", "ndstg-play-error wb-error",
                 tr("Playback stopped: ", "播放已停止：") + (err?.message || String(err)));
-              requestAnimationFrame(() => controls.after(note));
+              controls.after(note);
             }
           }
         }, 700);
       }
-      const jumpScene = (sc) => { if (!sc) return;
-        chosenScene = sc; cursor = sc.tick_range[0]; draw(); };
+      const jumpScene = (sc) => {
+        if (!sc || !ndstgValidRange(sc.tick_range)) return;
+        stopPlay();
+        chosenScene = sc; cursor = sc.tick_range[0]; draw(); fitView();
+      };
       const play = button(tr("Play", "播放"), togglePlay, "ndstg-play");
       play.setAttribute("aria-pressed", "false");
       const restartBtn = iconButton("rewind", tr("Back to start", "回到起点"), () => {
-        chosenScene = null; cursor = minTick; draw();
+        stopPlay();
+        chosenScene = null; cursor = minTick; draw(); fitView();
       }, "ndstg-restart");
+      const validScenes = scenes.filter((s) => ndstgValidRange(s.tick_range));
       const prevBtn = iconButton("back", tr("Previous scene", "上一场景"), () => {
-        const cur = ndstgSceneAt(project, cursor), i = scenes.indexOf(cur);
-        if (i > 0) jumpScene(scenes[i - 1]); else if (cur) jumpScene(scenes[0]);
+        const cur = ndstgSceneAt(project, cursor), i = validScenes.indexOf(cur);
+        if (i > 0) jumpScene(validScenes[i - 1]); else if (cur) jumpScene(validScenes[0]);
       }, "ndstg-prev");
       const nextBtn = iconButton("chev", tr("Next scene", "下一场景"), () => {
-        const cur = ndstgSceneAt(project, cursor), i = scenes.indexOf(cur);
-        if (i >= 0 && i < scenes.length - 1) jumpScene(scenes[i + 1]);
+        const cur = ndstgSceneAt(project, cursor), i = validScenes.indexOf(cur);
+        if (i >= 0 && i < validScenes.length - 1) jumpScene(validScenes[i + 1]);
       }, "ndstg-next");
       range.addEventListener("input", () => { stopPlay(); cursor = Number(range.value); clampCursor(); draw(); });
       const controls = el("div", "ndstg-controls");
@@ -1315,13 +1332,15 @@
       // scene rail: two-row columns (scene / primary location), playhead in the current column
       const rail = el("div", "ndstg-rail");
       const railCols = new Map();
+      const railSkipped = [];
       for (const sc of scenes) {
-        if (!ndstgValidRange(sc.tick_range)) continue;
+        if (!ndstgValidRange(sc.tick_range)) { railSkipped.push(`${sc.scene_id}（tick_range 无效）`); continue; }
         const col = el("button", "ndstg-rail-col");
         col.type = "button";
         col.dataset.scene = sc.scene_id;
         const chapter = chapters.find((c) => (c.scene_ids || []).includes(sc.scene_id));
-        const chapNo = chapter ? Number(chapter.chapter_id.replace(/\D/g, "")) || chapter.chapter_id : "";
+        const chapId = chapter ? String(chapter.chapter_id ?? "") : "";
+        const chapNo = chapter ? Number(chapId.replace(/\D/g, "")) || chapId : "";
         col.append(
           el("span", "ndstg-rail-top", `${sc.scene_id} · ${tr(`Ch.${chapNo}`, `第${chapNo}章`)}`),
           el("span", "ndstg-rail-range", `T${sc.tick_range[0]}-${sc.tick_range[1]}`),
@@ -1480,8 +1499,9 @@
           const chap = box.chapter ? Number(String(box.chapter.chapter_id).replace(/\D/g, "")) || "" : "";
           frameTitle.setAttribute("x", box.x + 12);
           frameTitle.setAttribute("y", Math.max(14, box.y - 8));
-          frameTitle.textContent = tr(`Focus subgraph · Ch.${chap} ${box.scene.scene_id} · ${box.scene.title || box.scene.scene_id}`,
-            `焦点子图 · 第${chap}章 ${box.scene.scene_id} · ${box.scene.title || box.scene.scene_id}`);
+          const sName = box.scene.title || box.scene.scene_id;
+          frameTitle.textContent = tr(`Focus subgraph · Ch.${chap} ${box.scene.scene_id} · ${sName}`,
+            `焦点子图 · 第${chap}章 ${box.scene.scene_id} · ${sName}`);
           frameTick.setAttribute("x", box.x + box.w - 12);
           frameTick.setAttribute("y", Math.max(14, box.y - 8));
           frameTick.textContent = `Tick ${cursor}/${maxTick}`;
@@ -1507,7 +1527,9 @@
           path.setAttribute("stroke-dasharray", edge.viz_edge?.dash || "5 4");
           const relDir = st.spatial_relation?.relative_direction;
           if (relDir && len > 180) {
-            srec.pill = pillFor((A.x + B.x) / 2, (A.y + B.y) / 2 - bow * 0.5, relDir, "ndstg-pill-spatial");
+            const px = (A.x + B.x) / 2 - (B.y - A.y) / len * bow * 0.5;
+            const py = (A.y + B.y) / 2 + (B.x - A.x) / len * bow * 0.5;
+            srec.pill = pillFor(px, py, relDir, "ndstg-pill-spatial");
             layerSpatial.append(srec.pill);
           }
         }
@@ -1537,7 +1559,10 @@
           const node = vis.byId.get(entity.entity_id);
           const wantPill = spot.focus || selectedId === entity.entity_id || hoverId === entity.entity_id;
           if (wantPill) {
-            const mx = (A.x + spot.x) / 2, my = (A.y + spot.y) / 2;
+            const len = Math.hypot(spot.x - A.x, spot.y - A.y) || 1;
+            const bowB = Math.min(36, len * 0.12);
+            const mx = A.x + (spot.x - A.x) * 0.65 - (spot.y - A.y) / len * bowB * 0.65;
+            const my = A.y + (spot.y - A.y) * 0.65 + (spot.x - A.x) / len * bowB * 0.65;
             const label = node?.state?.viz_state?.status_tag
               || nameOf(spot.anchorId);
             rec.pill = pillFor(mx, my, label, "ndstg-pill-belong");
@@ -1562,7 +1587,7 @@
           let bow = Math.min(70, Math.max(18, len * 0.22)) * (idx % 2 ? -1 : 1);
           const liftNear = (P, anchorId) => {
             const c = layout.get(anchorId);
-            return c && Math.hypot(P.x - c.x, P.y - c.y) < 96 ? 26 : 0;
+            return c && Math.hypot(P.x - c.x, P.y - c.y) < 170 ? 26 : 0;
           };
           const lift = Math.max(liftNear(A, layout.get(edge.source_id)?.anchorId),
             liftNear(B, layout.get(edge.target_id)?.anchorId));
@@ -1632,7 +1657,12 @@
         }
         if (selectedId && !detail.hidden) renderDetail();
       }
-      const skipped = [];
+      const skipped = [...railSkipped];
+      const locIds = new Set(project.entities.filter((e) => e.entity_type === "location")
+        .map((e) => e.entity_id));
+      for (const e of project.entities) for (const st of e.state_timeline || [])
+        if (st.location_id && !locIds.has(st.location_id))
+          skipped.push(`${e.entity_id}（地点缺失：${st.location_id}）`);
       for (const e of project.edges || []) {
         const known = (id) => project.entities.some((x) => x.entity_id === id);
         if (!known(e.source_id) || !known(e.target_id)) skipped.push(`${e.edge_id}（端点缺失）`);
@@ -1642,7 +1672,9 @@
       body.append(source, controls, graphWrap, legend, rail, stateBlock, detail, listWrap);
       if (skipped.length) graphWrap.after(el("p", "ndstg-skipped",
         tr(`Skipped: ${skipped.join("、")}`, `跳过：${skipped.join("、")}`)));
-      const cleanup = () => { stopPlay(); observer.disconnect(); };
+      const ro = new ResizeObserver(() => fitView());
+      ro.observe(graphWrap);
+      const cleanup = () => { stopPlay(); observer.disconnect(); ro.disconnect(); };
       const observer = new MutationObserver(() => { if (!body.isConnected) cleanup(); });
       observer.observe(document.body, { childList: true, subtree: true });
       const detachTimer = setInterval(() => {

@@ -243,6 +243,77 @@ def test_shipped_cluster_layout_migrates_and_persists(tmp_path):
     assert got["allInWorld"] is True
 
 
+def test_shipped_focus_box_contains_members_and_progress(tmp_path):
+    got = run_helpers(tmp_path, """
+      const boxAt = (tick) => W.ndstgFocusBox(d, tick, W.ndstgClusterLayout(d, tick));
+      const inside = (box, tick, id) => {
+        const p = W.ndstgClusterLayout(d, tick).get(id);
+        const e = d.entities.find((x) => x.entity_id === id);
+        const hw = e.entity_type === 'location' ? 92 : e.entity_type === 'character' ? 76 : 24;
+        const hh = e.entity_type === 'location' ? 34 : e.entity_type === 'character' ? 24 : 28;
+        return p.x - hw >= box.x - 1 && p.x + hw <= box.x + box.w + 1
+          && p.y - hh >= box.y - 1 && p.y + hh <= box.y + box.h + 1;
+      };
+      const b10 = boxAt(10), b11 = boxAt(11), b3 = boxAt(3), b4 = boxAt(4);
+      const single = (() => {
+        const mk = (id, tr, type, loc) => ({entity_id: id, entity_type: type,
+          lifespan_ticks: [1, 99], viz_base: {canvas_pos: {x: 0.5, y: 0.5}},
+          state_timeline: [{tick: 1, scene_id: 'S1', location_id: loc,
+            viz_state: {color: '#123456'}}]});
+        const proj = {entities: [mk('L1', 1, 'location', 'L1'),
+            mk('C1', 1, 'character', 'L1')],
+          scenes: [{scene_id: 'S1', tick_range: [1, 1], primary_location_id: 'L1',
+            participant_ids: ['C1']}],
+          chapters: [{chapter_id: 'CH_0001', scene_ids: ['S1']}], edges: []};
+        return W.ndstgFocusBox(proj, 1, W.ndstgClusterLayout(proj, 1));
+      })();
+      console.log(JSON.stringify({
+        b10all: b10.members.every((id) => inside(b10, 10, id)),
+        b11all: b11.members.every((id) => inside(b11, 11, id)),
+        b10prog: b10.progress, b11prog: b11.progress,
+        b3prog: b3.progress, b4prog: b4.progress,
+        singleProg: single?.progress, singleScene: single?.scene.scene_id,
+        noScene: W.ndstgFocusBox(d, 99, W.ndstgClusterLayout(d, 99)),
+        b20chapter: boxAt(20)?.chapter?.chapter_id,
+      }));""")
+    assert got["b10all"] is True and got["b11all"] is True   # every member p±(hw,hh) inside the box
+    assert got["b10prog"] == 0 and got["b11prog"] == 1       # SC_0006 ticks 10-11 (span 1)
+    assert abs(got["b3prog"] - 0) < 1e-9 and abs(got["b4prog"] - 0.5) < 1e-9  # SC_0002 ticks 3-5 mid = 0.5
+    assert got["singleProg"] == 1                            # span===0 branch: complete
+    assert got["singleScene"] == "S1"
+    assert got["noScene"] is None
+    assert got["b20chapter"] == "CH_0009"
+
+
+def test_shipped_cluster_fallbacks_and_rings(tmp_path):
+    got = run_helpers(tmp_path, """
+      const mkE = (id, type, x, y, loc, tick = 1) => ({entity_id: id, entity_type: type,
+        lifespan_ticks: [1, 99], viz_base: {canvas_pos: {x, y}},
+        state_timeline: [{tick, scene_id: 'S1', ...(loc ? {location_id: loc} : {}),
+          viz_state: {color: '#123456'}}]});
+      const proj = {entities: [
+          mkE('L', 'location', 0.5, 0.5, 'L'), mkE('FOCUS', 'character', 0.1, 0.1, 'L'),
+          mkE('NOLOC', 'character', 0.2, 0.9, null),
+          mkE('CTX', 'character', 0.9, 0.2, 'L2')],
+        scenes: [{scene_id: 'S1', tick_range: [1, 2], primary_location_id: 'L',
+          participant_ids: ['FOCUS', 'NOLOC']}],
+        chapters: [{chapter_id: 'CH_0001', scene_ids: ['S1']}], edges: []};
+      proj.entities.push(mkE('L2', 'location', 0.9, 0.5, 'L2'));
+      const L = W.ndstgClusterLayout(proj, 1);
+      const dist = (a, b) => Math.hypot(L.get(a).x - b.x, L.get(a).y - b.y);
+      const c = L.get('L');
+      console.log(JSON.stringify({
+        nolocAnchor: L.get('NOLOC')?.anchorId,
+        focusDist: Math.round(Math.hypot(L.get('FOCUS').x - c.x, L.get('FOCUS').y - c.y)),
+        focusFocus: L.get('FOCUS')?.focus, ctxFocus: L.get('CTX')?.focus,
+        allClamped: [...L.values()].every((p) => p.x >= 72 && p.x <= 808 && p.y >= 44 && p.y <= 516),
+      }));""")
+    assert got["nolocAnchor"] == "L"          # no location_id -> primary anchor
+    assert got["focusFocus"] is True and got["ctxFocus"] is False
+    assert 120 <= got["focusDist"] <= 180     # focus ellipse rx150/ry104 band (angle-dependent)
+    assert got["allClamped"] is True
+
+
 class _StaticServer:
     def __init__(self, cwd):
         self.httpd, self.hub = server.make_server(cwd)

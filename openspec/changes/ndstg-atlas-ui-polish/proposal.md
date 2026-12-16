@@ -23,9 +23,9 @@ scene rail.
   members on an arc above the anchor, others on an outer ring) and migrate when the
   tick moves them to another place. Entities without a usable `location_id` hang on
   the current scene's primary-location anchor outer ring.
-- **Focus subgraph frame**: exact bounding box of the current scene's focus group
+- **Focus subgraph frame**: bounding box of the current scene's focus group
   (primary-location anchor + entities whose current state is at that location or who
-  participate in the scene + their edges), drawn as a dashed frame with a title
+  participate in the scene; edge geometry is not in the box), drawn as a dashed frame with a title
   "焦点子图 · 第X章 SNN · 场景名", a mono "Tick n/total" chip, and a 2px progress bar
   for tick-in-scene progress. Fit centres the frame in the viewport.
 - **Three edge classes**: `spatial_topology` location↔location quadratic arcs with
@@ -45,21 +45,23 @@ scene rail.
   scene, next scene, 1-tick range, mono tabular readout "SNN · Tick n/total".
   Previous/next scene jump to the scene's first tick inside the existing scene-bound
   clamp; back-to-start clears the bound and returns to the first tick.
-- **Scene rail**: horizontally scrolling two-row columns (scene cell: 回次 + tick
+- **Scene rail**: horizontally scrolling two-row columns (scene cell: chapter number + tick
   range + truncated title; location cell: primary location with colour dot), current
   column highlighted with a vertical playhead at tick-in-scene progress, click jumps
   to the scene start. No label column (narrow drawer). Participants in the merged
   state block become clickable chips (no entity track).
 - **Information hierarchy**: mount order becomes source line, transport bar, canvas
-  (with focus frame), scene rail, merged current-state block (scene title + meta line
-  + tick summary + participant chips), node detail, one-line legend under the canvas,
-  collapsed-by-default entity list. First screenful shows transport + focus subgraph
-  + current scene name. Full chapter button list is gone; chapter context lives in
-  the rail columns (回次) and the focus-frame title.
+  (with focus frame), one-line legend under the canvas, scene rail, merged
+  current-state block (scene title + meta line + tick summary + participant chips),
+  node detail, collapsed-by-default entity list. First screenful shows transport +
+  focus subgraph + current scene name on a tall-enough drawer; shorter drawers
+  scroll (see design known limitations). Full chapter button list is gone; chapter
+  context lives in the rail columns and the focus-frame title.
 - **Node forms**: characters as avatar pill (coloured initial disc + name + status
   small text, ≥28px tall), locations as anchor cards (existing `pin` icon + name,
-  ≥48px), rules keep hexagon with a text label. Pill names are part of the node, so
-  no label collisions; SVG text labels only for rules and faded ghosts.
+  ≥48px), rules keep hexagon with a text label. Pill names are part of the node
+  (no separate label pass; residual pill/card overlaps at fit zoom are documented
+  in design.md known limitations); SVG text labels only for rules.
 
 Out of scope: `ndstg-data.js` contents/schema, `server.py`/endpoints/token/dev logic,
 editing node positions or persisting layout (FCS drag-to-move + localStorage), the

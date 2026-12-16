@@ -32,11 +32,14 @@ identical coordinates, with no randomness.
 ### Requirement: Focus subgraph frame
 
 The panel SHALL draw a dashed frame around the current scene's focus group
-(primary-location anchor, entities at that anchor or participating in the scene,
-and their visible edges), computed as the exact bounding box of those nodes plus
-16px padding. The frame SHALL carry a title naming the chapter, scene short id
+(primary-location anchor, entities at that anchor or participating in the scene),
+computed as the bounding box of the focus-group nodes (per-kind half-extents:
+location 92×34, character 76×24, rule 24×28) plus 16px padding; edge geometry
+is not included in the box. The frame SHALL carry a title naming the chapter, scene short id
 and scene title ("焦点子图 · 第X章 SNN · 场景名" or its English equivalent), a mono
 "Tick n/total" chip, and a 2px progress bar showing tick-in-scene progress.
+Progress SHALL be `(tick − start) / (end − start)` clamped [0,1]
+(single-tick scene: 1).
 Fitting the view SHALL centre this frame in the canvas without overflowing it.
 
 #### Scenario: Frame follows the scene
@@ -47,9 +50,10 @@ Fitting the view SHALL centre this frame in the canvas without overflowing it.
 
 Edges SHALL render as: (a) `spatial_topology` quadratic arcs between anchors with
 arrowheads, highlighted when the current scene's primary location is an endpoint,
-and a mid-arc pill with the state's `relative_direction` when the arc exceeds
-180 world units; (b) one belonging edge per non-location entity from its anchor
-to the entity, dashed, with flow animation while in focus and a mid pill
+and a perpendicularly offset mid-arc pill with the state's `relative_direction`
+when the arc exceeds 180 world units; (b) one belonging edge per non-location entity from its anchor
+to the entity, dashed, with flow animation while in focus and a pill at ~65%
+along the arc
 (location name / status) on focus, hover or selection; (c) `entity_interaction`
 quadratic curves with arrowheads in `viz_edge.color` and a mid-arc relation-type
 pill while in focus or hovered. Every edge SHALL have a transparent wide hit
@@ -95,7 +99,7 @@ scene SHALL still clamp inside it.
 ### Requirement: Scene rail and participant chips
 
 A horizontally scrolling scene rail SHALL list every scene as a column
-(minmax 132px): scene cell (回次 + tick range "T{a}-{b}" + truncated title) and
+(minmax 132px): scene cell (chapter number + tick range "T{a}-{b}" + truncated title) and
 location cell (primary location with colour dot). The current scene's column
 SHALL be highlighted with a vertical playhead at tick-in-scene progress; clicking
 a column SHALL jump to that scene's first tick. The merged current-state block
@@ -110,7 +114,7 @@ No separate chapter button list SHALL be rendered.
 
 ### Requirement: Chapter and scene navigation bounds the cursor
 
-Navigation SHALL be expressed by the scene rail (columns carry chapter 回次), the
+Navigation SHALL be expressed by the scene rail (columns carry the chapter number), the
 transport prev/next buttons and the focus-frame title — not by a flat chapter
 list. Selecting a scene SHALL bound the tick cursor to that scene's `tick_range`
 at the scene start, and the merged state block SHALL show the scene title,
@@ -124,7 +128,7 @@ which persist once appeared (see the sandbox requirement above).
 
 #### Scenario: Chapter listing
 - **WHEN** the panel is opened
-- **THEN** all 10 chapters (CH_0001–CH_0010) and their scenes are listed with titles (in the rail, by 回次）
+- **THEN** all 10 chapters (CH_0001–CH_0010) and their scenes are listed with titles (in the rail, by chapter number)
 
 ### Requirement: Spatial graph renders recorded layout deterministically
 

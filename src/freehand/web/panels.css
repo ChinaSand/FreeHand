@@ -278,7 +278,7 @@ dialog.stacked { z-index: 2; }
 .ndstg-node.focus .ndstg-pill-card { stroke: var(--muted); }
 .ndstg-pill-name { font-size: 12px; font-weight: 600; fill: var(--ink); }
 .ndstg-pill-status { font-size: 10px; fill: var(--faint); }
-.ndstg-disc-init { font-size: 11px; font-weight: 600; fill: #fff; }
+.ndstg-disc-init { font-size: 11px; font-weight: 600; fill: var(--bg); }
 .ndstg-label { font-size: 11px; fill: var(--soft); pointer-events: none; }
 .ndstg-node.faded .ndstg-pill-card { fill: none; stroke: var(--faint); stroke-dasharray: 4 3; }
 .ndstg-node.faded .ndstg-pill-name { fill: var(--faint); font-weight: 400; }

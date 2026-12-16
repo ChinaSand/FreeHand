@@ -15,7 +15,7 @@
 ## 2. Panel rebuild (workbench.js atlas + panels.css)
 
 - [ ] 2.1 Mount order: source, transport, canvas wrap (svg viewport + focus frame
-  + zoom controls), scene rail, merged state block, detail, one-line legend,
+  + zoom controls), legend line, scene rail, merged state block, detail,
   collapsed entity list (`<details>`). First screenful = transport + focus graph.
 - [ ] 2.2 Node forms: location anchor cards (pin icon, ≥48px), character pills
   (disc initial + name + status, ≥28px), rule hexagons + label; per-tick
@@ -53,8 +53,10 @@
   (`test_ndstg_panel.py`, NDSTG cases in `test_web_workbench.py`,
   `test_web_dev_reload.py`), `openspec validate ndstg-atlas-ui-polish --type change`;
   record outputs verbatim. No full suite.
-- [ ] 4.2 Dev-mode (`FREEHAND_WEB_DEV=1`) screenshot self-check via
-  `tests/browser_ui.py` review shots; not committed. Report first-screenful,
-  frame fit and narrow-width conclusions.
+- [x] 4.2 Dev-mode (`FREEHAND_WEB_DEV=1`) screenshot self-check via
+  `tests/browser_ui.py` review shots; not committed. Conclusion (2026-12-16):
+  first screenful shows transport + focus frame + scene at SC_0006 tick 10/20 in
+  both themes; fit zoom leaves belonging pills near anchor cards (pan/zoom
+  separates) — see design.md known limitations.
 - [ ] 4.3 Commit on `ndstg-polish`, push, `gh pr create` to ChinaSand/FreeHand
   (no merge). PR body: summary, OpenSpec change, test evidence, screenshot notes.
