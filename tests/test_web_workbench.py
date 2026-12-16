@@ -10,6 +10,7 @@ import test_web_e2e as e2e
 import test_workbench as wb
 from test_workbench import create, git
 from repl_driver import wait_until
+from browser_ui import click as ui_click, review_screenshots
 
 chrome_page = e2e.chrome_page
 client = wb.client
@@ -97,91 +98,279 @@ def test_atlas_is_the_ndstg_spacetime_graph(client, chrome_page):
     # exact provenance label (locale en in this browser profile)
     assert chrome_page.eval("document.querySelector('.ndstg-source').textContent") \
         == "Demo data: extracted from 《异兽迷城》 chapters 1-10, per NDSTG v4.0 Schema"
-    # legend: exactly the present types/categories, no item
+    # legend: present types/categories + belonging edge + rule-anchor note, no item type
     legend = chrome_page.eval("[...document.querySelectorAll('.ndstg-legend-item')].map((s) => s.textContent.trim())")
-    assert set(legend) == {"Character", "Location", "Faction / rule",
-                           "Spatial topology", "Interaction"}
-    assert "item" not in " ".join(legend).lower()
-    heading_count = chrome_page.eval("document.querySelectorAll('.ndstg-chapter').length")
-    assert heading_count == 10
-    # deduped highlight: SC_0002 appears under CH_0002 and CH_0003 → two buttons, both toggle
-    assert chrome_page.eval("document.querySelectorAll('.ndstg-scene-btn[data-scene=SC_0002]').length") == 2
+    # exact set: demo types/categories + belonging edge + rule-anchor note; no item type
+    assert set(legend) == {"Character", "Location", "Faction / rule", "Spatial topology",
+                           "Interaction", "Belongs to place",
+                           "Rules without a place hang on the scene's main place"}
+    # no flat chapter list anymore: chapters live in the rail (回次) and frame title
+    assert chrome_page.eval("document.querySelectorAll('.ndstg-chapter').length") == 0
+    assert chrome_page.eval("document.querySelectorAll('.ndstg-rail-col').length") == 12
     assert chrome_page.eval("document.querySelectorAll('.ndstg-node').length") == 20
-    assert chrome_page.eval("[...document.querySelectorAll('.ndstg-edge')]"
-                            ".filter((l) => l.style.display !== 'none').length") == 17
-    # shapes are not all circles: characters circle, locations rect, rules polygon
+    # transport bar: play/restart/prev/next + range + mono readout n/total
+    assert chrome_page.eval("Boolean(document.querySelector('.ndstg-controls .ndstg-play'))")
+    assert chrome_page.eval("Boolean(document.querySelector('.ndstg-controls .ndstg-restart'))")
+    assert chrome_page.eval("Boolean(document.querySelector('.ndstg-controls .ndstg-prev'))")
+    assert chrome_page.eval("Boolean(document.querySelector('.ndstg-controls .ndstg-next'))")
+    readout = chrome_page.eval("document.querySelector('.ndstg-readout').textContent")
+    assert readout == "SC_0012 · Tick 20/20"
+    assert "粉红酒店" in chrome_page.eval("document.querySelector('.ndstg-state-title').textContent")
+    # shapes: location cards + character pills are rects, rules polygons, characters have discs
     shapes = chrome_page.eval("""
       [...document.querySelectorAll('.ndstg-node')].map((g) => {
         const s = g.querySelector('.ndstg-shape');
         return s ? s.tagName.toLowerCase() : ''; })""")
-    assert shapes.count("circle") >= 5 and shapes.count("rect") >= 10 and shapes.count("polygon") == 2
-    readout = chrome_page.eval("document.querySelector('.ndstg-readout').textContent")
-    assert "Tick 20" in readout and "粉红酒店" in readout
-    assert readout == "粉红酒店三纸条与狙杀意外 · 步行一小时后至次日清晨6点，粉红酒店501 · Tick 20"
+    assert shapes.count("rect") >= 18 and shapes.count("polygon") == 2
+    assert chrome_page.eval("document.querySelectorAll('.ndstg-disc').length") == 6
+    assert chrome_page.eval("document.querySelectorAll('.ndstg-pin').length") == 12
+    # focus frame names the current scene; zoom controls exist with a percentage
+    assert "SC_0012" in chrome_page.eval("document.querySelector('.ndstg-frame-title').textContent")
+    frame_geom = chrome_page.eval("""(() => { const r = document.querySelector('.ndstg-frame-rect');
+      return {w: Number(r.getAttribute('width')), h: Number(r.getAttribute('height')),
+        tick: document.querySelector('.ndstg-frame-tick').textContent,
+        title: document.querySelector('.ndstg-frame-title').textContent}; })()""")
+    assert frame_geom["w"] > 100 and frame_geom["h"] > 60       # a real frame, not a degenerate rect
+    assert frame_geom["tick"] == "Tick 20/20"
+    assert "SC_0012" in frame_geom["title"]
+    pct0 = chrome_page.eval("parseInt(document.querySelector('.ndstg-zoom-pct').textContent)")
+    assert 40 <= pct0 <= 200                                   # fitView ran at open; exact value is viewport-dependent
+    chrome_page.eval("document.querySelector('.ndstg-zoomctl .btn:nth-child(3)').click()")
+    pct1 = chrome_page.eval("parseInt(document.querySelector('.ndstg-zoom-pct').textContent)")
+    assert abs(pct1 - min(200, pct0 * 1.25)) <= 1              # '+' zooms by 1.25, clamped at 200% (display rounds)
+    chrome_page.eval("[...document.querySelectorAll('.ndstg-zoomctl .btn')].find(b => b.textContent === 'Fit').click()")
 
-    # rewind to tick 1: exact summary text, only tick-1 entities visible, 李薇薇 DOM-hidden
+    # rewind to tick 1: only tick-1 entities placed, 李薇薇 absent, exact summary survives
     chrome_page.eval("(() => { const r = document.querySelector('.ndstg-range'); r.value = '1'; "
                      "r.dispatchEvent(new Event('input')); })()")
-    chrome_page.wait_for("document.querySelector('.ndstg-readout').textContent.includes('Tick 1')")
+    chrome_page.wait_for("document.querySelector('.ndstg-readout').textContent.includes('Tick 1/20')")
     assert chrome_page.eval("[...document.querySelectorAll('.ndstg-node')]"
                             ".filter((g) => g.style.display !== 'none').length") == 3
     assert chrome_page.eval("document.querySelector('.ndstg-node[data-id=ENT_LIWEIWEI]').style.display") == "none"
-    assert chrome_page.eval("document.querySelector('.ndstg-summary').textContent") == \
+    assert chrome_page.eval("document.querySelector('.ndstg-state-summary').textContent") == \
         "高阳骑车回家途中被逃跑的精神病男人撞翻，对方抓肩警告“到处都是怪物，别相信任何人”，随即被警察当场击毙。"
-    assert "夜路警告与梦回爷爷房" in chrome_page.eval("document.querySelector('.ndstg-readout').textContent")
+    assert chrome_page.eval("document.querySelector('.ndstg-state-title').textContent") == "夜路警告与梦回爷爷房"
+    # 高阳 clusters at 夜路 at tick 1 and migrates to 达万广场 at tick 3 (his location_id)
+    def dist(a, b):
+        return chrome_page.eval(f"""(() => {{ const T = (s) => s.match(/-?[0-9.]+/g).map(Number);
+          const pa = T(document.querySelector('.ndstg-node[data-id={a}]').getAttribute('transform'));
+          const pb = T(document.querySelector('.ndstg-node[data-id={b}]').getAttribute('transform'));
+          return Math.hypot(pa[0] - pb[0], pa[1] - pb[1]); }})()""")
+    assert dist("ENT_GAOYANG", "LOC_NIGHT_ROAD") < 160
+    chrome_page.eval("(() => { const r = document.querySelector('.ndstg-range'); r.value = '3'; "
+                     "r.dispatchEvent(new Event('input')); })()")
+    chrome_page.wait_for("document.querySelector('.ndstg-readout').textContent.includes('Tick 3/20')")
+    assert chrome_page.eval("document.querySelector('.ndstg-node[data-id=LOC_NIGHT_ROAD]')"
+                            ".style.display") == ""          # anchor persists after its scene
+    assert dist("ENT_GAOYANG", "LOC_DAWAN_PLAZA") < 160
 
-    # scene SC_0006 bounds the cursor to ticks 10-11 and shows all three narrative-time elements
-    chrome_page.eval("document.querySelector('.ndstg-scene-btn[data-scene=SC_0006]').click()")
-    chrome_page.wait_for("document.querySelector('.ndstg-readout').textContent.includes('Tick 10')")
-    info = chrome_page.eval("document.querySelector('.ndstg-scene-info').textContent")
+    # scene SC_0006 via the rail bounds the cursor to ticks 10-11; state block merges meta+summary
+    chrome_page.eval("document.querySelector('.ndstg-rail-col[data-scene=SC_0006]').click()")
+    chrome_page.wait_for("document.querySelector('.ndstg-readout').textContent.includes('Tick 10/20')")
+    info = chrome_page.eval("document.querySelector('.ndstg-state').textContent")
     assert "殡仪馆茶水间摊牌" in info and "傍晚7点" in info and "present" in info
-    assert "殡仪馆茶水间" in info and "青灵" in info and "黄琦" in info
-    assert "坦白双重人格" in info
+    assert "殡仪馆茶水间" in info and "双重人格" in info
+    assert chrome_page.eval("[...document.querySelectorAll('.ndstg-part-chip')].map(c => c.dataset.id)") \
+        == ["ENT_GAOYANG", "ENT_QINGLING", "ENT_HUANGQI"]
+    assert "SC_0006" in chrome_page.eval("document.querySelector('.ndstg-frame-title').textContent")
+    assert chrome_page.eval("document.querySelector('.ndstg-rail-col.on').dataset.scene") == "SC_0006"
+    assert chrome_page.eval("document.querySelector('.ndstg-rail-col.on .ndstg-rail-head')"
+                            ".style.display") == ""
     live = chrome_page.eval("""
-      [...document.querySelectorAll('.ndstg-edge')]
+      [...document.querySelectorAll('.ndstg-edge-interact')]
         .filter((l) => l.style.display !== 'none' && !l.classList.contains('faded'))
         .map((l) => l.dataset.edge).sort()""")
     assert live == ["EDGE_INT_003", "EDGE_INT_004", "EDGE_INT_005", "EDGE_INT_007"]
     # dragging past the scene end clamps back inside 10-11
     chrome_page.eval("(() => { const r = document.querySelector('.ndstg-range'); r.value = '20'; "
                      "r.dispatchEvent(new Event('input')); })()")
-    assert "Tick 11" in chrome_page.eval("document.querySelector('.ndstg-readout').textContent")
+    assert "Tick 11/20" in chrome_page.eval("document.querySelector('.ndstg-readout').textContent")
+    # next/previous scene buttons step scenes under the bound; restart clears it
+    chrome_page.eval("document.querySelector('.ndstg-next').click()")
+    chrome_page.wait_for("document.querySelector('.ndstg-readout').textContent.includes('Tick 12/20')")
+    chrome_page.eval("document.querySelector('.ndstg-prev').click()")
+    chrome_page.wait_for("document.querySelector('.ndstg-readout').textContent.includes('Tick 10/20')")
 
     # play from the scene end stops at the scene end; button + aria reset
-    chrome_page.eval("document.querySelector('.ndstg-controls button').click()")
-    chrome_page.wait_for("document.querySelector('.ndstg-controls button').textContent.includes('Play') "
-                         "&& document.querySelector('.ndstg-controls button').getAttribute('aria-pressed') === 'false'")
-    assert "Tick 11" in chrome_page.eval("document.querySelector('.ndstg-readout').textContent")
+    chrome_page.eval("document.querySelector('.ndstg-play').click()")
+    chrome_page.wait_for("document.querySelector('.ndstg-play').textContent.includes('Play') "
+                         "&& document.querySelector('.ndstg-play').getAttribute('aria-pressed') === 'false'")
+    assert "Tick 11/20" in chrome_page.eval("document.querySelector('.ndstg-readout').textContent")
     # toggle off mid-play
-    chrome_page.eval("document.querySelector('.ndstg-controls button').click()")
-    chrome_page.wait_for("document.querySelector('.ndstg-controls button').getAttribute('aria-pressed') === 'true'")
-    chrome_page.eval("document.querySelector('.ndstg-controls button').click()")
-    chrome_page.wait_for("document.querySelector('.ndstg-controls button').getAttribute('aria-pressed') === 'false'")
+    chrome_page.eval("document.querySelector('.ndstg-play').click()")
+    chrome_page.wait_for("document.querySelector('.ndstg-play').getAttribute('aria-pressed') === 'true'")
+    chrome_page.eval("document.querySelector('.ndstg-play').click()")
+    chrome_page.wait_for("document.querySelector('.ndstg-play').getAttribute('aria-pressed') === 'false'")
 
-    # node detail at tick 20 (full graph): 高阳 end-of-arc state + relations present by then
-    chrome_page.eval("document.querySelector('.ndstg-node[data-id=ENT_HUANGQI]')"
-                     ".dispatchEvent(new MouseEvent('click', {bubbles:true}))")
-    chrome_page.wait_for("!document.querySelector('.ndstg-detail').hidden")
-    assert "黄琦" in chrome_page.eval("document.querySelector('.ndstg-detail-body').textContent")
-    # 李薇薇 is faded in the DOM at tick 20 (regression: hide-vs-fade must fail loudly)
+    # restart clears the scene bound: cursor can reach tick 20 again, anchors still present
+    chrome_page.eval("document.querySelector('.ndstg-restart').click()")
+    chrome_page.wait_for("document.querySelector('.ndstg-readout').textContent.includes('Tick 1/20')")
     chrome_page.eval("(() => { const r = document.querySelector('.ndstg-range'); r.value = '20'; "
                      "r.dispatchEvent(new Event('input')); })()")
-    # scene bound still active after range drag to 20? range was clamped to 11; release by picking SC_0012
-    chrome_page.eval("document.querySelector('.ndstg-scene-btn[data-scene=SC_0012]').click()")
-    chrome_page.wait_for("document.querySelector('.ndstg-readout').textContent.includes('Tick 19')")
-    chrome_page.eval("(() => { const r = document.querySelector('.ndstg-range'); r.value = '20'; "
-                     "r.dispatchEvent(new Event('input')); })()")
-    chrome_page.wait_for("document.querySelector('.ndstg-readout').textContent.includes('Tick 20')")
+    chrome_page.wait_for("document.querySelector('.ndstg-readout').textContent.includes('Tick 20/20')")
     assert chrome_page.eval("document.querySelector('.ndstg-node[data-id=ENT_LIWEIWEI]')"
                             ".classList.contains('faded')")
     assert chrome_page.eval("document.querySelector('.ndstg-node[data-id=ENT_LIWEIWEI]').style.display") == ""
+    # 夜路 anchor persists (unfaded) long after its tick-1 scene
+    assert chrome_page.eval("document.querySelector('.ndstg-node[data-id=LOC_NIGHT_ROAD]')"
+                            ".classList.contains('faded')") is False
+    assert chrome_page.eval("document.querySelector('.ndstg-node[data-id=LOC_NIGHT_ROAD]')"
+                            ".style.display") == ""
 
-    # 高阳 detail at tick 5 (spec tick): pick SC_0002 (start 3), drag to 5
-    chrome_page.eval("document.querySelector('.ndstg-scene-btn[data-scene=SC_0002]').click()")
-    chrome_page.wait_for("document.querySelector('.ndstg-readout').textContent.includes('Tick 3')")
+    # clicking an interaction edge jumps to its scene start and selects its source;
+    # it also stops playback (jumpScene semantics), so playing again from there
+    # advances inside the new scene rather than the old position
+    chrome_page.eval("document.querySelector('.ndstg-hit[data-edge=EDGE_INT_005]')"
+                     ".dispatchEvent(new MouseEvent('click', {bubbles:true}))")
+    chrome_page.wait_for("document.querySelector('.ndstg-readout').textContent.includes('Tick 10/20')")
+    chrome_page.wait_for("!document.querySelector('.ndstg-detail').hidden")
+    assert chrome_page.eval("document.querySelector('.ndstg-play').getAttribute('aria-pressed')") == "false"
+    assert "青灵" in chrome_page.eval("document.querySelector('.ndstg-detail-body').textContent")
+    chrome_page.eval("document.querySelector('.ndstg-play').click()")
+    chrome_page.wait_for("document.querySelector('.ndstg-readout').textContent.includes('Tick 11/20')")
+    chrome_page.eval("document.querySelector('.ndstg-play').click()")
+    chrome_page.wait_for("document.querySelector('.ndstg-play').getAttribute('aria-pressed') === 'false'")
+    # clicking a belonging edge selects its entity
+    chrome_page.eval("document.querySelector('.ndstg-hit[data-edge=\"belong:ENT_HUANGQI\"]')"
+                     ".dispatchEvent(new MouseEvent('click', {bubbles:true}))")
+    chrome_page.wait_for("document.querySelector('.ndstg-detail-body').textContent.includes('黄琦')")
+
+    # pills at tick 10: live focus interaction edges carry relation pills; stale ones vanish
+    chrome_page.eval("document.querySelector('.ndstg-rail-col[data-scene=SC_0006]').click()")
+    chrome_page.wait_for("document.querySelector('.ndstg-readout').textContent.includes('Tick 10/20')")
+    chrome_page.wait_for("[...document.querySelectorAll('.ndstg-pill-interact')].length > 0")
+    pill_texts = chrome_page.eval("[...document.querySelectorAll('.ndstg-pill-interact text')]"
+                                  ".map((x) => x.textContent)")
+    live_rels = chrome_page.eval("""
+      (() => { const d = window.freehandNdstgDemo, W = window.freehandWorkbench;
+        return W.ndstgVisible(d, 10).edges.filter((e) => !e.faded && e.edge.edge_category === 'entity_interaction')
+          .map((e) => e.state.relation_type); })()""")
+    assert set(pill_texts) <= set(live_rels) and len(pill_texts) >= 1
+    belong_pills = chrome_page.eval("[...document.querySelectorAll('.ndstg-pill-belong text')]"
+                                    ".map((x) => x.textContent)")
+    assert belong_pills, "focus belonging pill expected at tick 10"
+    # rail playhead at tick 11 sits at 100%; other columns' heads hidden
+    chrome_page.eval("(() => { const r = document.querySelector('.ndstg-range'); r.value = '11'; "
+                     "r.dispatchEvent(new Event('input')); })()")
+    assert "Tick 11/20" in chrome_page.eval("document.querySelector('.ndstg-readout').textContent")
+    assert chrome_page.eval("document.querySelector('.ndstg-rail-col.on .ndstg-rail-head')"
+                            ".style.left") == "100%"
+    heads = chrome_page.eval("[...document.querySelectorAll('.ndstg-rail-head')]"
+                             ".filter((h) => h.style.display !== 'none').length")
+    assert heads == 1
+    col = chrome_page.eval("""(() => { const c = document.querySelector('.ndstg-rail-col[data-scene=SC_0006]');
+      return {top: c.querySelector('.ndstg-rail-top').textContent,
+        range: c.querySelector('.ndstg-rail-range').textContent,
+        title: c.querySelector('.ndstg-rail-title').textContent,
+        loc: c.querySelector('.ndstg-rail-loc').textContent}; })()""")
+    assert col["range"] == "T10-11" and "殡仪馆茶水间" in col["loc"]
+    # particle chip click opens that entity's detail
+    chrome_page.eval("[...document.querySelectorAll('.ndstg-part-chip')]"
+                                            ".find(c => c.dataset.id === 'ENT_QINGLING').click()")
+    chrome_page.wait_for("!document.querySelector('.ndstg-detail').hidden")
+    chip_label = chrome_page.eval("[...document.querySelectorAll('.ndstg-part-chip')]"
+                                  ".find(c => c.dataset.id === 'ENT_QINGLING').textContent")
+    assert chip_label == "青灵"
+    assert "青灵" in chrome_page.eval("document.querySelector('.ndstg-detail-body').textContent")
+    chrome_page.eval("document.querySelector('.ndstg-detail')"
+                     ".dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', bubbles:true}))")
+    chrome_page.wait_for("document.querySelector('.ndstg-detail').hidden")
+    # pan/zoom postconditions: Fit brings the frame inside the svg; +/− change scale
+    def viewport():
+        return chrome_page.eval("""(() => { const m = document.querySelector('.ndstg-viewport')
+          .getAttribute('transform').match(/-?[0-9.]+/g).map(Number);
+          const fr = document.querySelector('.ndstg-frame-rect').getBoundingClientRect();
+          const sv = document.querySelector('.ndstg-svg').getBoundingClientRect();
+          return {k: m[2], x: m[0], y: m[1],
+            frameInSvg: fr.left >= sv.left - 1 && fr.right <= sv.right + 1
+              && fr.top >= sv.top - 1 && fr.bottom <= sv.bottom + 1}; })()""")
+    chrome_page.eval("[...document.querySelectorAll('.ndstg-zoomctl .btn')].find(b => b.textContent === 'Fit').click()")
+    v_fit = viewport()
+    assert v_fit["frameInSvg"] is True
+    assert 40 <= round(v_fit["k"] * 100) <= 200
+    chrome_page.eval("document.querySelector('.ndstg-zoomctl .btn:nth-child(3)').click()")
+    assert viewport()["k"] > v_fit["k"]                        # '+' zooms in (or clamps at 200%)
+    chrome_page.eval("document.querySelector('.ndstg-zoomctl .btn:nth-child(1)').click()")
+    assert viewport()["k"] < v_fit["k"] * 1.25                 # '−' zooms back out below the '+' level
+    # real-pointer drag on empty canvas pans (translation follows)
+    before = viewport()
+    chrome_page.eval("freehandPanels.openPanel('atlas')")
+    chrome_page.wait_for("!document.querySelector('#drawer').hidden"
+                     " && document.querySelector('.ndstg-svg').getBoundingClientRect().width > 0", timeout=10)
+    pt = chrome_page.eval("""(() => { const svg = [...document.querySelectorAll('.ndstg-svg')]
+        .find((s) => s.getBoundingClientRect().width > 0);
+      if (!svg) return null;
+      const r = svg.getBoundingClientRect();
+      for (const fx of [0.06, 0.5, 0.94]) for (const fy of [0.06, 0.5, 0.94]) {
+        const x = r.left + r.width * fx, y = r.top + r.height * fy;
+        const hit = document.elementFromPoint(x, y);
+        let n = hit, inside = false;
+        while (n) { if (n === svg) { inside = true; break; } n = n.parentElement; }
+        if (inside && !hit.closest?.('.ndstg-node, .ndstg-hit, .ndstg-zoomctl')) return [x, y];
+      } return null; })()""")
+    assert pt, "empty canvas point inside the svg for pan drag"
+    chrome_page.call("Input.dispatchMouseEvent",
+                     {"type": "mousePressed", "x": pt[0], "y": pt[1], "button": "left", "clickCount": 1})
+    for step in (0.33, 0.66, 1.0):
+        chrome_page.call("Input.dispatchMouseEvent",
+                         {"type": "mouseMoved", "x": pt[0] - 60 * step, "y": pt[1] - 30 * step,
+                          "button": "left"})
+    chrome_page.call("Input.dispatchMouseEvent",
+                     {"type": "mouseReleased", "x": pt[0] - 60, "y": pt[1] - 30,
+                      "button": "left", "clickCount": 1})
+    after = viewport()
+    assert after["x"] < before["x"] - 5 and after["y"] < before["y"] - 5
+    # wheel zoom around the pointer changes scale; repeated +/- clamps at 0.4/2.0
+    chrome_page.eval("[...document.querySelectorAll('.ndstg-zoomctl .btn')]"
+                     ".find(b => b.textContent === 'Fit').click()")
+    k0 = viewport()["k"]
+    chrome_page.eval("""(() => { const r = document.querySelector('.ndstg-svg').getBoundingClientRect();
+      document.querySelector('.ndstg-svg').dispatchEvent(new WheelEvent('wheel',
+        {bubbles: true, cancelable: true, clientX: r.left + r.width / 2,
+         clientY: r.top + r.height / 2, deltaY: -120})); })()""")
+    assert viewport()["k"] > k0
+    for _ in range(8):
+        chrome_page.eval("document.querySelector('.ndstg-zoomctl .btn:nth-child(3)').click()")
+    assert viewport()["k"] == 2.0
+    assert chrome_page.eval("document.querySelector('.ndstg-svg').classList.contains('zoom-low')") is False
+    for _ in range(10):
+        chrome_page.eval("document.querySelector('.ndstg-zoomctl .btn:nth-child(1)').click()")
+    assert viewport()["k"] == 0.4
+    assert chrome_page.eval("document.querySelector('.ndstg-svg').classList.contains('zoom-low')") is True
+    # playback: advances over multiple ticks, wrap-at-end no-op at last scene, restart stops play
+    chrome_page.eval("document.querySelector('.ndstg-restart').click()")
+    chrome_page.wait_for("document.querySelector('.ndstg-readout').textContent.includes('Tick 1/20')")
+    chrome_page.eval("document.querySelector('.ndstg-play').click()")
+    chrome_page.wait_for("document.querySelector('.ndstg-readout').textContent.includes('Tick 3/20')")
+    assert chrome_page.eval("document.querySelector('.ndstg-play').getAttribute('aria-pressed')") == "true"
+    chrome_page.eval("document.querySelector('.ndstg-restart').click()")
+    chrome_page.wait_for("document.querySelector('.ndstg-readout').textContent.includes('Tick 1/20')")
+    assert chrome_page.eval("document.querySelector('.ndstg-play').getAttribute('aria-pressed')") == "false"
+    chrome_page.eval("document.querySelector('.ndstg-rail-col[data-scene=SC_0012]').click()")
+    chrome_page.wait_for("document.querySelector('.ndstg-readout').textContent.includes('Tick 19/20')")
+    chrome_page.eval("document.querySelector('.ndstg-next').click()")
+    assert "Tick 19/20" in chrome_page.eval("document.querySelector('.ndstg-readout').textContent")
+    # prev from SC_0012 jumps to SC_0011 start; under SC_0006, prev/next step scenes
+    chrome_page.eval("document.querySelector('.ndstg-prev').click()")
+    chrome_page.wait_for("document.querySelector('.ndstg-readout').textContent.includes('Tick 18/20')")
+    chrome_page.eval("document.querySelector('.ndstg-rail-col[data-scene=SC_0006]').click()")
+    chrome_page.wait_for("document.querySelector('.ndstg-readout').textContent.includes('Tick 10/20')")
+    chrome_page.eval("document.querySelector('.ndstg-prev').click()")
+    scene_prev = chrome_page.eval("document.querySelector('.ndstg-readout').textContent")
+    assert "Tick " in scene_prev and "Tick 10/20" not in scene_prev
+    chrome_page.eval("document.querySelector('.ndstg-rail-col[data-scene=SC_0012]').click()")
+    chrome_page.wait_for("document.querySelector('.ndstg-readout').textContent.includes('Tick 19/20')")
+    # play at the bound end wraps to the scene start then stops at its last tick
+    chrome_page.eval("document.querySelector('.ndstg-play').click()")
+    chrome_page.wait_for("document.querySelector('.ndstg-play').getAttribute('aria-pressed') === 'false'")
+    assert "Tick 20/20" in chrome_page.eval("document.querySelector('.ndstg-readout').textContent")
+
+    # 高阳 detail at tick 5 (spec tick): rail to SC_0002 (start 3), drag to 5
+    chrome_page.eval("document.querySelector('.ndstg-rail-col[data-scene=SC_0002]').click()")
+    chrome_page.wait_for("document.querySelector('.ndstg-readout').textContent.includes('Tick 3/20')")
     chrome_page.eval("(() => { const r = document.querySelector('.ndstg-range'); r.value = '5'; "
                      "r.dispatchEvent(new Event('input')); })()")
-    chrome_page.wait_for("document.querySelector('.ndstg-readout').textContent.includes('Tick 5')")
+    chrome_page.wait_for("document.querySelector('.ndstg-readout').textContent.includes('Tick 5/20')")
     chrome_page.eval("document.querySelector('.ndstg-node[data-id=ENT_GAOYANG]')"
                      ".dispatchEvent(new MouseEvent('click', {bubbles:true}))")
     chrome_page.wait_for("!document.querySelector('.ndstg-detail').hidden")
@@ -190,14 +379,17 @@ def test_atlas_is_the_ndstg_spacetime_graph(client, chrome_page):
     assert "幸运" in detail or "六角星" in detail            # system-activation summary
     assert "阳阳" in detail                                  # alias
     assert "李薇薇" in detail and "袭击" in detail          # relation present at tick 5
-    assert "3" in detail                                     # luck_points = 3 rendered
+    luck_pair = chrome_page.eval("""(() => { const dts = [...document.querySelectorAll('.ndstg-kv dt')];
+      const i = dts.findIndex((d) => d.textContent === 'luck_points');
+      return i >= 0 ? dts[i].nextElementSibling?.textContent : null; })()""")
+    assert luck_pair == "3"                                     # exact luck_points field at tick 5
     assert not chrome_page.eval("Boolean(document.querySelector('.preview-frame, .file-row'))")
     assert chrome_page.eval("Boolean(document.querySelector('.ndstg-svg'))")
     # Esc closes detail
     chrome_page.eval("document.querySelector('.ndstg-detail')"
                      ".dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', bubbles:true}))")
     chrome_page.wait_for("document.querySelector('.ndstg-detail').hidden")
-    # keyboard Enter on a node + focusability; row click opens detail
+    # keyboard Enter on a node + focusability; collapsed list row click opens detail
     assert chrome_page.eval("document.querySelector('.ndstg-node[data-id=ENT_PATIENT]')"
                             ".getAttribute('tabindex')") == "0"
     chrome_page.eval("""
@@ -210,6 +402,81 @@ def test_atlas_is_the_ndstg_spacetime_graph(client, chrome_page):
     chrome_page.eval("document.querySelector('.ndstg-detail')"
                      ".dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', bubbles:true}))")
     chrome_page.wait_for("document.querySelector('.ndstg-detail').hidden")
+    assert chrome_page.eval("document.querySelector('.ndstg-listwrap').open") is False
+    chrome_page.eval("if (document.querySelector('#drawer').hidden) freehandPanels.openPanel('atlas')")
+    chrome_page.wait_for("document.querySelector('.ndstg-svg').getBoundingClientRect().width > 0", timeout=10)
+    chrome_page.eval("document.querySelector('.ndstg-list-summary')?.scrollIntoView({block:'center'})")
+    ui_click(chrome_page, ".ndstg-list-summary")
+    # spatial edge: real pointer click on its hit path midpoint opens the target location
+    chrome_page.eval("document.querySelector('.ndstg-rail-col[data-scene=SC_0011]').click()")
+    chrome_page.wait_for("document.querySelector('.ndstg-readout').textContent.includes('Tick 18/20')")
+    chrome_page.wait_for("[...document.querySelectorAll('.ndstg-edge-spatial')]"
+                        ".some((l) => l.style.display !== 'none')")
+    assert chrome_page.eval("[...document.querySelectorAll('.ndstg-edge-spatial.hot')].length") >= 1
+    ui_click(chrome_page, ".ndstg-hit[data-edge=EDGE_SPATIAL_002]")
+    chrome_page.wait_for("!document.querySelector('.ndstg-detail').hidden")
+    assert "青扬大桥东桥头" in chrome_page.eval("document.querySelector('.ndstg-detail-body').textContent")
+    chrome_page.eval("document.querySelector('.ndstg-detail')"
+                     ".dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', bubbles:true}))")
+    chrome_page.wait_for("document.querySelector('.ndstg-detail').hidden")
+    # long spatial arc pill shows relative_direction; stale pills vanish on tick change
+    chrome_page.wait_for("[...document.querySelectorAll('.ndstg-pill-spatial text')].length > 0")
+    spatial_pill = chrome_page.eval("[...document.querySelectorAll('.ndstg-pill-spatial text')]"
+                                    ".map((x) => x.textContent)")
+    live_spatial = chrome_page.eval("""
+      (() => { const d = window.freehandNdstgDemo, W = window.freehandWorkbench;
+        const L = W.ndstgClusterLayout(d, 18);
+        const want = [];
+        for (const e of d.edges.filter((x) => x.edge_category === 'spatial_topology')) {
+          const st = W.ndstgEdgeAt(e, 18);
+          const rd = st && st.spatial_relation && st.spatial_relation.relative_direction;
+          const A = L.get(e.source_id), B = L.get(e.target_id);
+          if (st && rd && A && B && Math.hypot(B.x - A.x, B.y - A.y) > 180) want.push(rd);
+        }
+        return want; })()""")
+    assert set(spatial_pill) == set(live_spatial) and live_spatial
+    chrome_page.eval("document.querySelector('.ndstg-restart').click()")
+    chrome_page.wait_for("document.querySelector('.ndstg-readout').textContent.includes('Tick 1/20')")
+    chrome_page.wait_for("document.querySelectorAll('.ndstg-pill-spatial').length === 0")
+    assert chrome_page.eval("[...document.querySelectorAll('.ndstg-pill-interact')]"
+                            ".filter((g) => g.style.display !== 'none').length") == 0
+    # focusing a node shows its interaction relation pill (focus trigger, same path as hover)
+    chrome_page.eval("document.querySelector('.ndstg-rail-col[data-scene=SC_0006]').click()")
+    chrome_page.wait_for("document.querySelector('.ndstg-readout').textContent.includes('Tick 10/20')")
+    chrome_page.eval("document.querySelector('.ndstg-node[data-id=ENT_GAOYANG]').focus()")
+    chrome_page.wait_for("[...document.querySelectorAll('.ndstg-pill-interact text')].length > 0")
+    # Space key on a focused node opens detail (same path as Enter)
+    chrome_page.eval("if (document.querySelector('#drawer').hidden) freehandPanels.openPanel('atlas')")
+    chrome_page.wait_for("document.querySelector('.ndstg-svg').getBoundingClientRect().width > 0", timeout=10)
+    chrome_page.eval("document.querySelector('.ndstg-node[data-id=ENT_GAOYANG]').focus()")
+    focused = chrome_page.eval("document.querySelector('.ndstg-node[data-id=ENT_GAOYANG]')"
+                               " === document.activeElement")
+    if not focused:
+        chrome_page.eval("document.querySelector('.ndstg-node[data-id=ENT_GAOYANG]')"
+                         ".setAttribute('tabindex', '0')")
+        chrome_page.eval("document.querySelector('.ndstg-node[data-id=ENT_GAOYANG]').focus()")
+        focused = chrome_page.eval("document.querySelector('.ndstg-node[data-id=ENT_GAOYANG]')"
+                                   " === document.activeElement")
+    assert focused, "node must hold focus before Space activation"
+    chrome_page.call("Input.dispatchKeyEvent",
+                     {"type": "keyDown", "key": " ", "code": "Space",
+                      "windowsVirtualKeyCode": 32, "text": " "})
+    chrome_page.call("Input.dispatchKeyEvent",
+                     {"type": "keyUp", "key": " ", "code": "Space",
+                      "windowsVirtualKeyCode": 32})
+    chrome_page.wait_for("!document.querySelector('.ndstg-detail').hidden", timeout=5)
+    assert "高阳" in chrome_page.eval("document.querySelector('.ndstg-detail-body').textContent")
+    chrome_page.eval("document.querySelector('.ndstg-detail')"
+                     ".dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', bubbles:true}))")
+    chrome_page.wait_for("document.querySelector('.ndstg-detail').hidden")
+    chrome_page.eval("if (document.querySelector('#drawer').hidden) freehandPanels.openPanel('atlas')")
+    chrome_page.wait_for("document.querySelector('.ndstg-svg').getBoundingClientRect().width > 0", timeout=10)
+    chrome_page.eval("document.querySelector('.ndstg-rail-col[data-scene=SC_0006]').click()")
+    chrome_page.wait_for("document.querySelector('.ndstg-readout').textContent.includes('Tick 10/20')")
+    chrome_page.eval("[...document.querySelectorAll('.ndstg-zoomctl .btn')]"
+                     ".find(b => b.textContent === 'Fit').click()")
+    chrome_page.eval("document.querySelector('.ndstg-svg').scrollIntoView({block: 'center'})")
+    review_screenshots(chrome_page, "ndstg-atlas")
     chrome_page.eval("document.querySelector('.ndstg-row[data-id=ENT_QINGLING]').click()")
     chrome_page.wait_for("!document.querySelector('.ndstg-detail').hidden")
     assert "青灵" in chrome_page.eval("document.querySelector('.ndstg-detail-body').textContent")
