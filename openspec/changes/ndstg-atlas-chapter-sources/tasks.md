@@ -48,6 +48,6 @@
   self-check, both themes: first screenful is transport + graph; frame title
   shows `Ch.5–6 身份暴露/灭口`; rail headers show ranges without overflow;
   skipped note lists the three linkage mismatches. Not committed.
-- [ ] 4.3 Commit on `ChinaSand/ndstg-chapters`, push, `gh pr create` (no
-  merge). PR body: summary, OpenSpec change, test evidence, diff stat proving
-  `ndstg-data.js` untouched.
+- [x] 4.3 Commit `83dec66` on `ChinaSand/ndstg-chapters`, pushed, PR #4 opened
+  (not merged). PR body: summary, OpenSpec change, test evidence, diff stat
+  proving `ndstg-data.js` untouched.
