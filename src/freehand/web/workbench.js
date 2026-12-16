@@ -678,9 +678,18 @@
       const focus = members.filter((e) => anchorId === primaryId || parts.includes(e.entity_id))
         .sort((a, b) => orderOf(a) - orderOf(b));
       const context = members.filter((e) => !focus.includes(e));
-      const angles = ndstgFocusAngles(focus.length);
-      focus.forEach((e, i) => { const p = spot(c, angles[i], 150, 104);
-        out.set(e.entity_id, { ...p, anchorId, focus: true }); });
+      // Two rings when crowded: inner ring keeps scene principals readable,
+      // overflow goes to a wider ring instead of colliding on one circle.
+      const ringOf = (i) => focus.length > 6 && i >= 6 ? 1 : 0;
+      const countIn = (r) => focus.reduce((n, _e, i) => n + (ringOf(i) === r ? 1 : 0), 0);
+      const seenIn = [0, 0];
+      focus.forEach((e, i) => {
+        const r = ringOf(i), n = countIn(r), k = seenIn[r]++;
+        const a = n <= 0 ? [] : n === 1 ? [-55] : n === 2 ? [-35, -145]
+          : n === 3 ? [-25, -90, -155] : [...Array(n)].map((_x, j) => -90 + j * 360 / n);
+        const p = spot(c, a[k], r ? 238 : 150, r ? 168 : 104);
+        out.set(e.entity_id, { ...p, anchorId, focus: true });
+      });
       context.forEach((e, i) => { const a = context.length === 1 ? -90 : -90 + i * 360 / context.length;
         const p = spot(c, a, 232, 164);
         out.set(e.entity_id, { ...p, anchorId, focus: false }); });
@@ -1231,6 +1240,13 @@
           const st = svgEl("text", { class: "ndstg-pill-status", x: -w / 2 + 38, y: 12 });
           g.append(rec.shape, rec.disc, init, nm, st);
           rec.nameEl = nm; rec.statusEl = st;
+        } else if (entity.entity_type === "item") {
+          rec.shape = svgEl("polygon", { class: "ndstg-shape ndstg-item-poly" });
+          const lbl = svgEl("text", { class: "ndstg-label", x: 0, y: 30, "text-anchor": "middle" });
+          lbl.textContent = nodeName;
+          g.append(rec.shape, lbl);
+          rec.nameEl = lbl;
+          rec.size = 15;
         } else {
           rec.shape = svgEl("polygon", { class: "ndstg-shape ndstg-rule-poly" });
           const lbl = svgEl("text", { class: "ndstg-label", x: 0, y: 30, "text-anchor": "middle" });
@@ -1466,6 +1482,11 @@
             (entity.aliases || []).length ? tr("Aliases", "别称") + ": " + entity.aliases.join("、") : "",
             state?.viz_state?.status_tag || ""].filter(Boolean).join(" · "))];
         if (state) {
+          const freshness = state.tick !== cursor
+            ? tr(`State @Tick ${state.tick} (carried forward to Tick ${cursor})`,
+                 `状态为 Tick ${state.tick}（沿用至 Tick ${cursor}）`)
+            : `Tick ${state.tick}`;
+          pieces.push(el("p", "ndstg-detail-freshness", freshness));
           if (state.change_summary) pieces.push(el("p", "ndstg-detail-summary", state.change_summary));
           for (const box of [kvList(tr("Type attributes", "类型属性"), state.type_attrs),
             kvList(tr("Custom attributes", "自定义属性"), state.custom_attrs)]) if (box) pieces.push(box);
@@ -1496,7 +1517,9 @@
             if (!st) continue;
             shown++;
             const peer = nameOf(e.source_id === entity.entity_id ? e.target_id : e.source_id);
-            rel.append(el("p", "ndstg-relation", `${peer} · ${st.relation_type || ""} — ${st.factual_detail || ""}`));
+            const retroTag = st.retrospective === true
+              ? ` · ${tr("retrospective reveal", "回溯揭晓")} @Tick ${st.tick}` : "";
+            rel.append(el("p", "ndstg-relation", `${peer} · ${st.relation_type || ""}${retroTag} — ${st.factual_detail || ""}`));
           }
           if (!shown) rel.append(el("p", "ndstg-relation-none",
             tr("No related edges have appeared by this tick.", "截至该 Tick 尚无相关边。")));
@@ -1543,16 +1566,19 @@
           g.setAttribute("transform", `translate(${spot.x},${spot.y})`);
           const isLoc = entity.entity_type === "location";
           const faded = isLoc ? false : !!node?.faded;
+          const carried = !isLoc && !faded && !!node?.state && node.state.tick !== cursor;
           g.classList.toggle("faded", faded);
+          g.classList.toggle("carried", carried);
           g.classList.toggle("focus", !!spot.focus);
           g.classList.toggle("selected", id === selectedId);
           if (rec.disc) rec.disc.setAttribute("fill",
             node?.state?.viz_state?.color || ndstgTypeColor[entity.entity_type] || "#888");
           if (rec.statusEl) rec.statusEl.textContent = node?.state?.viz_state?.status_tag || "";
-          if (entity.entity_type === "faction_or_rule") {
+          if (entity.entity_type === "faction_or_rule" || entity.entity_type === "item") {
             const size = rec.size || 16;
-            rec.shape.setAttribute("points", [...Array(6)].map((_, i) => {
-              const a = Math.PI / 3 * i + Math.PI / 6;
+            const n = entity.entity_type === "item" ? 4 : 6;
+            rec.shape.setAttribute("points", [...Array(n)].map((_, i) => {
+              const a = 2 * Math.PI * i / n + Math.PI / n;
               return `${(size * Math.cos(a)).toFixed(1)},${(size * Math.sin(a)).toFixed(1)}`;
             }).join(" "));
             rec.shape.setAttribute("fill", node?.state?.viz_state?.color
@@ -1596,9 +1622,11 @@
           const bow = Math.min(60, len * 0.16);
           path.setAttribute("d", edgeCurve(A, B, bow));
           hit.setAttribute("d", path.getAttribute("d"));
-          const hot = sceneNow && (sceneNow.primary_location_id === edge.source_id
+          const retro = st?.retrospective === true;
+          const hot = !retro && sceneNow && (sceneNow.primary_location_id === edge.source_id
             || sceneNow.primary_location_id === edge.target_id);
           path.classList.toggle("hot", !!hot);
+          path.classList.toggle("retro", retro);
           path.style.stroke = hot ? "var(--ok)" : edge.viz_edge?.color || "#9aa5b1";
           path.setAttribute("stroke-width", hot ? 2 : edge.viz_edge?.width || 1.5);
           path.setAttribute("stroke-dasharray", edge.viz_edge?.dash || "5 4");
@@ -1671,8 +1699,9 @@
           const d = edgeCurve(A, B, bow, lift);
           path.setAttribute("d", d); hit.setAttribute("d", d);
           const nodeA = vis.byId.get(edge.source_id), nodeB = vis.byId.get(edge.target_id);
-          const faded = !!nodeA?.faded || !!nodeB?.faded;
+          const faded = !!nodeA?.faded || !!nodeB?.faded || st?.retrospective === true;
           path.classList.toggle("faded", faded);
+          path.classList.toggle("retro", st?.retrospective === true);
           const focusPair = A0.focus && B0.focus;
           const wantPill = (focusPair || hoverId === edge.source_id || hoverId === edge.target_id
             || selectedId === edge.source_id || selectedId === edge.target_id) && st.relation_type;

@@ -72,7 +72,7 @@ def test_loader_parses_shipped_js_with_concat(demo):
     assert demo["schema"] == "ndstg/4.0-demo"
     assert len(demo["ticks"]) == 20 and len(demo["scenes"]) == 12
     assert len(demo["chapters"]) == 10
-    assert len(demo["entities"]) == 47 and len(demo["edges"]) == 32
+    assert len(demo["entities"]) == 49 and len(demo["edges"]) == 33
     assert demo["ticks"][1]["summary"].startswith("安眠药入睡做梦")
 
 
@@ -262,8 +262,8 @@ def test_validate_passes_core_invariants_on_shipped_data(demo):
     issues = ndstg.validate_project(demo)
     assert issues == []
     summary = ndstg._summarize(issues, getattr(ndstg.validate_project, "last_ran", set()))
-    assert summary["PASS"] == 21 and summary["WARN"] == 0 and summary["FAIL"] == 0
-    assert summary["checks"] == {"PASS": 21, "WARN": 0, "FAIL": 0, "not_run": 0}
+    assert summary["PASS"] == 24 and summary["WARN"] == 0 and summary["FAIL"] == 0
+    assert summary["checks"] == {"PASS": 24, "WARN": 0, "FAIL": 0, "not_run": 0}
     assert summary["issues"] == {"WARN": 0, "FAIL": 0}
     for check in ("NDSTG_TICK_SEQUENCE", "NDSTG_TICK_ENTITY", "NDSTG_TICK_EDGE",
                   "NDSTG_SCENE_PARTITION", "NDSTG_CHAPTER_UNION", "NDSTG_LIFESPAN",
@@ -448,10 +448,10 @@ def test_validate_json_parses_and_reports_clean_shipped_data(tmp_path):
     assert rc == 0
     assert out.getvalue().count("\n") == 1  # single-line JSON
     payload = json.loads(out.getvalue())
-    assert payload["counts"]["PASS"] == 21
+    assert payload["counts"]["PASS"] == 24
     assert payload["counts"]["WARN"] == 0
     assert payload["counts"]["FAIL"] == 0
-    assert payload["counts"]["checks"] == {"PASS": 21, "WARN": 0, "FAIL": 0, "not_run": 0}
+    assert payload["counts"]["checks"] == {"PASS": 24, "WARN": 0, "FAIL": 0, "not_run": 0}
     assert payload["counts"]["issues"] == {"WARN": 0, "FAIL": 0}
     assert payload["ok"] is True
     assert "NDSTG_TICK_SEQUENCE" in payload["passed_checks"]
@@ -832,3 +832,108 @@ def test_workflow_files_exist_and_parse():
         text = f.read_text(encoding="utf-8")
         assert session.front_matter(text).get("description"), name
         assert "$ARGUMENTS" in text, name
+
+
+# --- shipped demo identity pins (review fix: deleting an entity must fail) ---
+
+NEW_ENTITY_IDS = {
+    "ENT_FAMILY_GRANDPA", "ENT_FAMILY_GRANDMA", "ENT_FAMILY_DAD", "ENT_FAMILY_MOM",
+    "ENT_SISTER", "ENT_TEACHER", "ENT_LIUDAYE", "ENT_FATCLERK", "ENT_COUSIN",
+    "ENT_LI_PARENTS", "ENT_LOOKOUT_WOMAN",
+    "LOC_HALL", "LOC_CAFE", "LOC_POLICE_GATE", "LOC_HOSPITAL", "LOC_LOOKOUT", "LOC_ROOM601",
+    "ITEM_TANGDAO", "ITEM_DAGGER", "ITEM_PISTOL", "ITEM_IRONBOX", "ITEM_SNIPER",
+    "ITEM_PAPERSLIPS", "ITEM_DRUG", "ITEM_PHONE", "ITEM_WANG_ID",
+    "RULE_LUCK_SYSTEM", "RULE_CHI_BEAST", "RULE_DISCRIMINATION",
+}
+
+def test_shipped_entity_identity_and_type_pins(demo):
+    from collections import Counter
+    ids = {e["entity_id"] for e in demo["entities"]}
+    assert NEW_ENTITY_IDS <= ids
+    assert ids - NEW_ENTITY_IDS == {
+        "ENT_GAOYANG", "ENT_LIWEIWEI", "ENT_QINGLING", "ENT_HUANGQI", "ENT_WANGZIKAI",
+        "ENT_PATIENT", "LOC_NIGHT_ROAD", "LOC_DAWAN_PLAZA", "LOC_FUNERAL_TEAROOM",
+        "LOC_GAOYANG_BEDROOM", "LOC_CLASSROOM", "LOC_TEACHING_OFFICE", "LOC_PARK",
+        "LOC_MALATANG_STALL", "LOC_GAOYANG_HOME", "LOC_ALLEY", "LOC_PINK_HOTEL",
+        "LOC_QINGYANG_BRIDGE_EAST", "RULE_BEAST_AWARENESS", "RULE_TALENT_SEQUENCE"}
+    assert Counter(e["entity_type"] for e in demo["entities"]) == {
+        "character": 17, "location": 18, "item": 9, "faction_or_rule": 5}
+    assert Counter(e["edge_category"] for e in demo["edges"]) == {
+        "entity_interaction": 25, "spatial_topology": 8}
+    # canonical names feed audit known-names: deleting teacher/cousin fails here.
+    names = {e["canonical_name"] for e in demo["entities"]}
+    assert {"班主任（数学老师）", "青灵表哥", "刘大爷", "胖子前台"} <= names
+
+def test_shipped_key_state_ticks_and_edges(demo):
+    by_id = {e["entity_id"]: e for e in demo["entities"]}
+    def ticks(eid): return [s["tick"] for s in by_id[eid]["state_timeline"]]
+    assert ticks("ENT_SISTER") == [1, 2, 6, 16]
+    assert ticks("ENT_FAMILY_GRANDPA") == [1, 2, 16]
+    assert ticks("ENT_COUSIN") == [20]
+    assert ticks("ITEM_PHONE") == [2, 3, 6, 9, 19]
+    assert ticks("RULE_LUCK_SYSTEM") == [5, 6, 16]
+    assert ticks("RULE_CHI_BEAST") == [11, 14]
+    assert ticks("RULE_DISCRIMINATION") == [6, 20]
+    assert ticks("LOC_GAOYANG_HOME") == [1, 16]
+    assert ticks("ENT_LI_PARENTS") == [10, 11]
+    assert ticks("ENT_LOOKOUT_WOMAN") == [20]
+    # holder transfers pinned
+    phone = {s["tick"]: s for s in by_id["ITEM_PHONE"]["state_timeline"]}
+    assert "王子凯" in phone[3]["change_summary"] and "偷" in phone[3]["change_summary"]
+    assert "妹妹" in phone[6]["change_summary"]
+    sniper = {s["tick"]: s for s in by_id["ITEM_SNIPER"]["state_timeline"]}
+    assert "高阳背负" in sniper[18]["type_attrs"]["持有人"]
+    edge = next(e for e in demo["edges"] if e["edge_id"] == "EDGE_INT_PATIENT_HUANG")
+    assert edge["source_id"] == "ENT_PATIENT" and edge["target_id"] == "ENT_HUANGQI"
+    assert edge["state_timeline"][0].get("retrospective") is True
+    e14 = next(e for e in demo["edges"] if e["edge_id"] == "EDGE_INT_014")
+    assert e14["target_id"] == "ENT_LOOKOUT_WOMAN"
+    scenes = {s["scene_id"]: s for s in demo["scenes"]}
+    for sid in ("SC_0002", "SC_0006", "SC_0007", "SC_0008", "SC_0012"):
+        assert scenes[sid]["spatially_unified"] is False, sid
+    assert "推测爷爷必为兽" in scenes["SC_0009"]["factual_summary"]
+    assert "安全套" in scenes["SC_0012"]["factual_summary"]
+    assert "17" in next(s for s in by_id["RULE_LUCK_SYSTEM"]["state_timeline"]
+                        if s["tick"] == 16)["change_summary"]
+
+def test_validate_new_checks_catch_regressions(demo):
+    import copy as _copy
+    p = _copy.deepcopy(demo)
+    # anchor: reference a location before its first state
+    home = next(e for e in p["entities"] if e["entity_id"] == "LOC_GAOYANG_HOME")
+    home["state_timeline"] = [s for s in home["state_timeline"] if s["tick"] != 1]
+    home["lifespan_ticks"] = [16, 16]
+    _assert_fail(p, "NDSTG_LOCATION_ANCHOR")
+    # canvas overlap: move two locations together
+    p2 = _copy.deepcopy(demo)
+    locs = [e for e in p2["entities"] if e["entity_type"] == "location"][:2]
+    locs[1]["viz_base"]["canvas_pos"] = dict(locs[0]["viz_base"]["canvas_pos"])
+    assert _issues(p2, "NDSTG_CANVAS_OVERLAP")
+    # edge endpoint: drop retrospective from patient edge
+    p3 = _copy.deepcopy(demo)
+    pe = next(e for e in p3["edges"] if e["edge_id"] == "EDGE_INT_PATIENT_HUANG")
+    pe["state_timeline"][0].pop("retrospective", None)
+    _assert_fail(p3, "NDSTG_EDGE_ENDPOINT")
+
+def test_eval_carried_status_flagged(demo):
+    at10 = ndstg.eval_slice(demo, 10)
+    by = {r["entity_id"]: r for r in at10["entities"]}
+    assert by["ENT_FAMILY_GRANDPA"]["status"] == "carried"
+    assert by["ENT_GAOYANG"]["status"] == "active"
+    assert by["ENT_LIWEIWEI"]["status"] == "faded"
+
+
+def test_audit_long_candidate_not_suppressed_by_containment_and_suppressed_logged(tmp_path):
+    # 3-char candidate 王小明 must NOT vanish because known 黄警官/小明... contains a
+    # syllable; only exact known-prefix fragments are suppressed and logged.
+    text = ("王小明来了，王小明走了，王小明又来了。\n"
+            "高阳说了一遍，高阳说两遍，高阳说三遍。\n")
+    d = tmp_path / "ch"
+    d.mkdir()
+    (d / "chapter1_content.txt").write_text(text, encoding="utf-8")
+    project = {"entities": [{"entity_id": "E1", "canonical_name": "高阳", "aliases": []}]}
+    result = ndstg.audit_candidates(project, d, 1, 1)
+    names = {c["name"] for c in result["person_candidates"]}
+    assert "王小明" in names
+    suppressed = {c["name"]: c["reason"] for c in result["person_candidates_suppressed"]}
+    assert suppressed.get("高阳说") == "known-prefix-fragment"

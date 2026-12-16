@@ -30,7 +30,11 @@ window.freehandNdstgDemo = {
           "LOC_NIGHT_ROAD",
           "ITEM_PISTOL",
           "ENT_FAMILY_DAD",
-          "ENT_FAMILY_MOM"
+          "ENT_FAMILY_MOM",
+          "LOC_GAOYANG_HOME",
+          "ENT_FAMILY_GRANDPA",
+          "ENT_FAMILY_GRANDMA",
+          "ENT_SISTER"
         ],
       "changed_edges": [],
       "summary": "高阳骑车回家途中被逃跑的精神病男人撞翻，对方抓肩警告“到处都是怪物，别相信任何人”，随即被警察当场击毙。"
@@ -57,7 +61,7 @@ window.freehandNdstgDemo = {
         "time_relation": "present",
         "time_flow": "normal"
       },
-      "changed_entities": ["ENT_GAOYANG", "ENT_LIWEIWEI", "ENT_QINGLING", "LOC_DAWAN_PLAZA"],
+      "changed_entities": ["ENT_GAOYANG", "ENT_LIWEIWEI", "ENT_QINGLING", "LOC_DAWAN_PLAZA", "ITEM_PHONE"],
       "changed_edges": [],
       "summary": "高阳赴约与李薇薇约会，青灵在旁等候后离开。"
     },
@@ -110,7 +114,8 @@ window.freehandNdstgDemo = {
           "ITEM_DAGGER",
           "ITEM_DRUG",
           "RULE_LUCK_SYSTEM",
-          "RULE_DISCRIMINATION"
+          "RULE_DISCRIMINATION",
+          "ITEM_PHONE"
         ],
       "changed_edges": ["EDGE_INT_003", "EDGE_KIN_SISTER"],
       "summary": "高阳处理伤口后研究系统（存活3小时得3个幸运点，六大属性均为10、运气0）；青灵翻窗入室，以投怀送抱的“测试”确认高阳身份（兽无真生殖系统），留下特效药后离去。"
@@ -147,7 +152,7 @@ window.freehandNdstgDemo = {
         "time_relation": "present",
         "time_flow": "normal"
       },
-      "changed_entities": ["ENT_GAOYANG", "ENT_HUANGQI", "LOC_TEACHING_OFFICE"],
+      "changed_entities": ["ENT_GAOYANG", "ENT_HUANGQI", "LOC_TEACHING_OFFICE", "ITEM_PHONE"],
       "changed_edges": [],
       "summary": "黄警官笔录问询：李薇薇关系、约会分开时间、监控损坏等；高阳以被虫咬掩饰脸伤，黄警官拍肩“节哀顺变”结束问话。"
     },
@@ -167,9 +172,17 @@ window.freehandNdstgDemo = {
           "LOC_FUNERAL_TEAROOM",
           "RULE_BEAST_AWARENESS",
           "LOC_HALL",
-          "ENT_TEACHER"
+          "ENT_TEACHER",
+          "ENT_LI_PARENTS"
         ],
-      "changed_edges": ["EDGE_INT_005", "EDGE_INT_007", "EDGE_SPATIAL_001", "EDGE_SPATIAL_003"],
+      "changed_edges": [
+
+          "EDGE_INT_005",
+          "EDGE_INT_007",
+          "EDGE_SPATIAL_001",
+          "EDGE_SPATIAL_003",
+          "EDGE_INT_TEACHER_LIPARENTS"
+        ],
       "summary": "遗体告别会上青灵在茶水间摊牌双重人格（次人格青翎）、人兽比例为1:10000（10000个兽中才有1个人，接触者99.99%为兽）" +
         "与只杀觉醒者的规则；黄警官突然推门而入，问“你们说的兽，是什么？”。"
     },
@@ -181,7 +194,7 @@ window.freehandNdstgDemo = {
         "time_relation": "present",
         "time_flow": "normal"
       },
-      "changed_entities": ["ENT_HUANGQI", "ENT_QINGLING", "LOC_FUNERAL_TEAROOM", "RULE_CHI_BEAST"],
+      "changed_entities": ["ENT_HUANGQI", "ENT_QINGLING", "LOC_FUNERAL_TEAROOM", "RULE_CHI_BEAST", "ENT_LI_PARENTS"],
       "changed_edges": ["EDGE_INT_006"],
       "summary": "黄警官以接水掩护试探二人谈话；高阳以求生游戏《怪兽人类合家欢》搪塞，黄警官含笑离去。青灵判断若其为嗔兽必想独食觉醒者，提议“先灭口”。"
     },
@@ -282,7 +295,7 @@ window.freehandNdstgDemo = {
           "RULE_TALENT_SEQUENCE"
         ],
       "changed_edges": ["EDGE_KIN_DAD", "EDGE_KIN_MOM"],
-      "summary": "高阳确认家人疑似兽（爷爷必为兽，其余不敢想）；系统结算新得27个幸运点共30个，眼下面板先浮动至12/12/11/11/10/10，" +
+      "summary": "高阳推测家人疑似兽（推测爷爷必为兽，其余不敢想）；系统结算新得27个幸运点共30个，眼下面板先浮动至12/12/11/11/10/10，" +
         "再全加运气突破30使六项各+6（运气30），隐藏版面因运气不够未解锁。"
     },
     {
@@ -314,7 +327,7 @@ window.freehandNdstgDemo = {
           "ITEM_SNIPER",
           "ITEM_PAPERSLIPS"
         ],
-      "changed_edges": ["EDGE_INT_012", "EDGE_SPATIAL_002", "EDGE_SPATIAL_008"],
+      "changed_edges": ["EDGE_INT_012", "EDGE_SPATIAL_002"],
       "summary": "青灵以【金属】能力（感知极限20米、控制极限10米/10公斤）从江中拉起长方形铁盒，内藏黑色狙击枪（M82A1，系统观测耗1幸运点）；高阳背上沉重背包。"
     },
     {
@@ -360,9 +373,10 @@ window.freehandNdstgDemo = {
           "ENT_COUSIN",
           "ITEM_SNIPER",
           "ITEM_PAPERSLIPS",
-          "RULE_DISCRIMINATION"
+          "RULE_DISCRIMINATION",
+          "ENT_LOOKOUT_WOMAN"
         ],
-      "changed_edges": ["EDGE_INT_014", "EDGE_INT_QINGLING_COUSIN"],
+      "changed_edges": ["EDGE_INT_014", "EDGE_INT_QINGLING_COUSIN", "EDGE_SPATIAL_008"],
       "summary": "第三张纸条令青灵在6点杀黄警官身边的女人（对准头部或心脏）；2号观光台（沿江风光带）目标女人经二人推测为黄警官妻子，" +
         "青灵架狙开枪瞬间一个黑影从天而降挡住枪口，子弹打中人影——是王子凯（第10章至此收束，绳索倒挂细节见第11章，不在本次解构范围）" +
         "。"
@@ -464,9 +478,9 @@ window.freehandNdstgDemo = {
           "ENT_SISTER"
         ],
       "factual_summary": "高阳骑车回家被穿病号服的“精神病人”撞翻，对方抓肩喊“怪物！到处都是怪物！快跑！别相信任何人”，随即被警察一枪击毙；" +
-        "当晚安眠药做梦回四岁夏夜，隔门缝看见爷爷房内粗大鳞手的怪物，翌日爷爷“离世”、遗体缺臂。 原生家庭五口（爷爷奶奶爸妈妹妹）" +
-        "于穿越清晨饭桌首现（第1章:9-31）；梦境段地点记LOC_GAOYANG_HOME。新闻两名护士为标题所指无名受害者，" +
-        "不建实体（第1章:71）。"
+        "当晚安眠药做梦回四岁夏夜，隔门缝看见爷爷房内粗大鳞手的怪物，翌日爷爷“离世”、遗体仿佛有一只手残缺（ch1:111 仿佛，" +
+        "高阳疑问式回顾）。 原生家庭五口（爷爷奶奶爸妈妹妹）于穿越清晨饭桌首现（第1章:9-31）；梦境段地点记LOC_GAOYANG_HOME。" +
+        "新闻两名护士为标题所指无名受害者，不建实体（第1章:71）。"
     },
     {
       "scene_id": "SC_0002",
@@ -550,11 +564,11 @@ window.freehandNdstgDemo = {
       "temporally_continuous": true,
       "tick_range": [10, 11],
       "primary_location_id": "LOC_FUNERAL_TEAROOM",
-      "participant_ids": ["ENT_GAOYANG", "ENT_QINGLING", "ENT_HUANGQI", "ENT_TEACHER"],
+      "participant_ids": ["ENT_GAOYANG", "ENT_QINGLING", "ENT_HUANGQI", "ENT_TEACHER", "ENT_LI_PARENTS"],
       "factual_summary": "遗体告别会后，青灵在茶水间坦白双重人格（次人格青翎）、人兽比例为1:10000（10000个兽中才有1个人）、兽只杀觉醒者的规则，" +
         "并以刀片抵喉自证；话音未落黄警官推门问“你们说的兽，是什么？”，高阳以游戏搪塞，黄警官接水试探后含笑离去，青灵提议先灭口。" +
         " 场景分记灵堂（LOC_HALL）与茶水间（LOC_FUNERAL_TEAROOM）两地点，spatially_unified=false；" +
-        "李薇薇父母黑西装礼服站棺旁鞠躬（无名不建实体，见台账）。"
+        "李薇薇父母黑西装礼服站棺旁鞠躬（ENT_LI_PARENTS，hedged 建模）。"
     },
     {
       "scene_id": "SC_0007",
@@ -604,9 +618,9 @@ window.freehandNdstgDemo = {
       "tick_range": [16, 16],
       "primary_location_id": "LOC_GAOYANG_HOME",
       "participant_ids": ["ENT_GAOYANG", "ENT_FAMILY_DAD", "ENT_FAMILY_MOM", "ENT_SISTER"],
-      "factual_summary": "高阳半夜回家后认定爷爷必为兽、其余家人“不敢想”（推测层）；次日清晨饭桌爸妈对王子凯交往的态度分歧（第8章:171-185，" +
+      "factual_summary": "高阳半夜回家后推测爷爷必为兽（高阳推测）、其余家人“不敢想”（推测层）；次日清晨饭桌爸妈对王子凯交往的态度分歧（第8章:171-185，" +
         "家人状态点补于此场景tick16）；凌晨三点泡澡进入系统，结算27个幸运点共30个，面板先浮动至12/12/11/11/10/10，" +
-        "再全加运气突破30使六项各+6（运气30），隐藏版面因运气不够未解锁。"
+        "再全加运气突破30使六项各+6（运气30；精神浮动10+6≠17 原文自相不一致照录），隐藏版面因运气不够未解锁。"
     },
     {
       "scene_id": "SC_0010",
@@ -654,13 +668,13 @@ window.freehandNdstgDemo = {
       "temporally_continuous": false,
       "tick_range": [19, 20],
       "primary_location_id": "LOC_PINK_HOTEL",
-      "participant_ids": ["ENT_QINGLING", "ENT_GAOYANG", "ENT_WANGZIKAI", "ENT_FATCLERK"],
-      "factual_summary": "第二张纸条命二人去粉红酒店五楼朝南房、六点再开第三张；因漏带身份证，青灵向王子凯取用其身份证开房，王子凯尾随开601房；" +
-        "第三张纸条令6点狙杀2号观光台的女人（二人推测为黄警官妻子），青灵开枪瞬间一个黑影从天而降挡住枪口，子弹打中人影——" +
-        "王子凯。 本场景分记501房（LOC_PINK_HOTEL）与601房（LOC_ROOM601）、2号观光台（LOC_LOOKOUT）" +
-        "三地点，spatially_unified=false；观光台女人仅二人推测为黄警官妻子（第10章:139-141）" +
-        "，不建实体；青灵在501制造痕迹（安全套包好带走、洗澡）属伪装痕迹细节，归台账“已覆盖于T19/T20叙述、不另立实体”" +
-        "。"
+      "participant_ids": ["ENT_QINGLING", "ENT_GAOYANG", "ENT_WANGZIKAI", "ENT_FATCLERK", "ENT_LOOKOUT_WOMAN"],
+      "factual_summary": "第二张纸条命二人去粉红酒店五楼朝南房、六点再开第三张；因漏带身份证，青灵向王子凯取用其身份证开房，王子凯尾随开601房（" +
+        "601楼层原文未叙）；第三张纸条令6点狙杀2号观光台的女人（二人推测为黄警官妻子，未确证，见ENT_LOOKOUT_WOMAN）" +
+        "，青灵开枪瞬间一个黑影从天而降挡住枪口，子弹打中人影——王子凯。 本场景分记501房（LOC_PINK_HOTEL）" +
+        "与601房（LOC_ROOM601）、2号观光台（LOC_LOOKOUT）三地点，spatially_unified=false；" +
+        "青灵在501制造痕迹：洗澡、撕开安全套用卫生纸包好放进书包带走，目的“一切痕迹都要符合行为逻辑，不能引起任何兽的怀疑”" +
+        "（第10章:51-61），痕迹细节记于本场景与T19青灵状态，不另立道具实体。"
     }
   ],
   "entities": [
@@ -862,9 +876,10 @@ window.freehandNdstgDemo = {
           "scene_id": "SC_0009",
           "location_id": "LOC_GAOYANG_HOME",
           "type": "state",
-          "change_summary": "半夜回家认定爷爷必为兽、余亲不敢深想；凌晨三点泡澡进入系统：结算新得27个幸运点、账面共30个。面板先反映身体机能自然浮动（" +
-            "体力12、耐力12、力量11、敏捷11、精神10、魅力10），再用30个幸运点全加运气——运气突破30触发“所有属性值获得6点永久加成”" +
-            "（六项各+6，运气30），随后隐藏版面因运气不够未能解锁。此为两次面板读数，不是一次加满。",
+          "change_summary": "半夜回家后推测爷爷必为兽（高阳推测，非定论）、余亲不敢深想；凌晨三点泡澡进入系统：结算新得27个幸运点、账面共30个。" +
+            "面板先反映身体机能自然浮动（体力12、耐力12、力量11、敏捷11、精神10、魅力10），再用30个幸运点全加运气—" +
+            "—运气突破30触发“所有属性值获得6点永久加成”（六项各+6，运气30），随后隐藏版面因运气不够未能解锁。此为两次面板读数，" +
+            "不是一次加满。第8章:41-45 高阳推测爷爷必为兽。",
           "type_attrs": {
             "身份": "觉醒者",
             "觉醒状态": "觉醒（运气30，六项各+6）",
@@ -1469,8 +1484,8 @@ window.freehandNdstgDemo = {
         "shape": "round_rect",
         "size": 12,
         "canvas_pos": {
-          "x": 0.14,
-          "y": 0.6
+          "x": 0.1,
+          "y": 0.3
         }
       },
       "state_timeline": [
@@ -1502,8 +1517,8 @@ window.freehandNdstgDemo = {
         "shape": "round_rect",
         "size": 12,
         "canvas_pos": {
-          "x": 0.3,
-          "y": 0.5
+          "x": 0.34,
+          "y": 0.3
         }
       },
       "state_timeline": [
@@ -1550,8 +1565,8 @@ window.freehandNdstgDemo = {
         "shape": "round_rect",
         "size": 13,
         "canvas_pos": {
-          "x": 0.68,
-          "y": 0.48
+          "x": 0.58,
+          "y": 0.3
         }
       },
       "state_timeline": [
@@ -1598,8 +1613,8 @@ window.freehandNdstgDemo = {
         "shape": "round_rect",
         "size": 12,
         "canvas_pos": {
-          "x": 0.3,
-          "y": 0.18
+          "x": 0.34,
+          "y": 0.14
         }
       },
       "state_timeline": [
@@ -1631,8 +1646,8 @@ window.freehandNdstgDemo = {
         "shape": "round_rect",
         "size": 12,
         "canvas_pos": {
-          "x": 0.48,
-          "y": 0.5
+          "x": 0.12,
+          "y": 0.47
         }
       },
       "state_timeline": [
@@ -1679,8 +1694,8 @@ window.freehandNdstgDemo = {
         "shape": "round_rect",
         "size": 12,
         "canvas_pos": {
-          "x": 0.8,
-          "y": 0.34
+          "x": 0.82,
+          "y": 0.14
         }
       },
       "state_timeline": [
@@ -1712,8 +1727,8 @@ window.freehandNdstgDemo = {
         "shape": "round_rect",
         "size": 12,
         "canvas_pos": {
-          "x": 0.74,
-          "y": 0.68
+          "x": 0.36,
+          "y": 0.64
         }
       },
       "state_timeline": [
@@ -1760,8 +1775,8 @@ window.freehandNdstgDemo = {
         "shape": "round_rect",
         "size": 12,
         "canvas_pos": {
-          "x": 0.8,
-          "y": 0.78
+          "x": 0.24,
+          "y": 0.82
         }
       },
       "state_timeline": [
@@ -1803,16 +1818,31 @@ window.freehandNdstgDemo = {
       "aliases": [],
       "entity_type": "location",
       "layer": "factual",
-      "lifespan_ticks": [16, 16],
+      "lifespan_ticks": [1, 16],
       "viz_base": {
         "shape": "round_rect",
         "size": 12,
         "canvas_pos": {
-          "x": 0.22,
-          "y": 0.3
+          "x": 0.1,
+          "y": 0.14
         }
       },
       "state_timeline": [
+        {
+          "tick": 1,
+          "scene_id": "SC_0001",
+          "location_id": "LOC_GAOYANG_HOME",
+          "type": "state",
+          "change_summary": "高阳家中（老屋子厅堂）：穿越清晨饭桌，五口之家在此首现（奶奶上座、爸妈妹妹在座）；幼年夏夜爷爷奶奶房亦在此。地点自T1起作场景锚点，" +
+            "T16为其后系统加点时点状态。第1章:9-17,27,85。",
+          "viz_state": {
+            "color": "#9aa5b1",
+            "status_tag": "家中首现"
+          },
+          "type_attrs": {
+            "区域": "高阳家"
+          }
+        },
         {
           "tick": 16,
           "scene_id": "SC_0009",
@@ -1841,8 +1871,8 @@ window.freehandNdstgDemo = {
         "shape": "round_rect",
         "size": 12,
         "canvas_pos": {
-          "x": 0.52,
-          "y": 0.62
+          "x": 0.12,
+          "y": 0.64
         }
       },
       "state_timeline": [
@@ -1874,8 +1904,8 @@ window.freehandNdstgDemo = {
         "shape": "round_rect",
         "size": 12,
         "canvas_pos": {
-          "x": 0.9,
-          "y": 0.66
+          "x": 0.84,
+          "y": 0.64
         }
       },
       "state_timeline": [
@@ -1922,8 +1952,8 @@ window.freehandNdstgDemo = {
         "shape": "round_rect",
         "size": 13,
         "canvas_pos": {
-          "x": 0.9,
-          "y": 0.48
+          "x": 0.82,
+          "y": 0.3
         }
       },
       "state_timeline": [
@@ -1932,9 +1962,9 @@ window.freehandNdstgDemo = {
           "scene_id": "SC_0011",
           "location_id": "LOC_QINGYANG_BRIDGE_EAST",
           "type": "state",
-          "change_summary": "连接河东山青区与河西飞扬区的青扬大桥东桥头桥底，江面之下藏有铁盒，深夜货车轰隆而过。",
+          "change_summary": "连接河东山青区与河西飞扬区的青扬大桥东桥头桥底，江面之下藏有铁盒，深夜货车轰隆而过。 离城被离江截断分河东河西共9区、山青区为河东第5区、青扬大桥连山青-飞扬（第9章:3-9）。",
           "type_attrs": {
-            "区域": "山青区–飞扬区（跨离江）",
+            "区域": "离江截断离城为河东/河西；离城分9区，山青区为河东第5区；青扬大桥连河东山青区-河西飞扬区（第9章:3-9）",
             "时段": "深夜"
           },
           "viz_state": {
@@ -1981,8 +2011,9 @@ window.freehandNdstgDemo = {
           "location_id": "LOC_PINK_HOTEL",
           "type": "state",
           "change_summary": "第10章执行语境：青灵讲述表哥判别法后二人按万分之一推断黄警官老婆大概率是兽；2号观光台女人经二人推测为黄警官妻子（" +
-            "原文仅“他老婆？”与青灵点头，第10章:139-141），妻子身份与兽性均为推测，不建实体、仅在此与SC_0012场景注记，" +
-            "待原文确证。高阳代入若枪下是奶奶/爸妈/妹妹一幕为心理活动（见optional层台账），不入事实层。",
+            "原文仅“他老婆？”与青灵点头，第10章:139-141），且青灵推测其可能已察觉黄警官觉醒者身份起疑、黄警官决定除掉她以防万一借二人手（" +
+            "第10章:141，推测）。妻子身份与兽性均为推测，女人实体ENT_LOOKOUT_WOMAN以 hedged 建模、" +
+            "仅T20在场。高阳代入若枪下是奶奶/爸妈/妹妹一幕为心理活动（见台账），不入事实层。",
           "type_attrs": {
             "规则": "兽只杀觉醒者",
             "比例": "人:兽 = 1:10000（10000个兽中才有1个人；接触者约99.99%为兽）"
@@ -2070,8 +2101,8 @@ window.freehandNdstgDemo = {
         "shape": "round_rect",
         "size": 13,
         "canvas_pos": {
-          "x": 0.64,
-          "y": 0.4
+          "x": 0.58,
+          "y": 0.14
         }
       },
       "state_timeline": [
@@ -2080,8 +2111,9 @@ window.freehandNdstgDemo = {
           "scene_id": "SC_0006",
           "location_id": "LOC_HALL",
           "type": "state",
-          "change_summary": "山青区殡仪馆灵堂：李薇薇遗照在祭台上，遗体着黑色寿衣、面部妆容平躺于带冷冻功能的透明玻璃棺内，四周簇拥白色花卉；父母站棺旁向吊唁者鞠躬，" +
-            "班主任带学生上香后绕棺一周。第5章:123-135,137-141。茶水间在其侧面。",
+          "change_summary": "山青区殡仪馆灵堂：李薇薇遗照在祭台上，遗体着黑色寿衣、面部妆容平躺于带冷冻功能的透明玻璃棺内，四周簇拥白色花卉；李薇薇父母（" +
+            "ENT_LI_PARENTS）站棺旁向吊唁者鞠躬，班主任带学生上香后绕棺一周。第5章:123-135,137-141。" +
+            "茶水间在其侧面。",
           "viz_state": {
             "color": "#9aa5b1",
             "status_tag": "遗体告别中"
@@ -2103,8 +2135,8 @@ window.freehandNdstgDemo = {
         "shape": "round_rect",
         "size": 12,
         "canvas_pos": {
-          "x": 0.7,
-          "y": 0.6
+          "x": 0.6,
+          "y": 0.47
         }
       },
       "state_timeline": [
@@ -2135,8 +2167,8 @@ window.freehandNdstgDemo = {
         "shape": "round_rect",
         "size": 12,
         "canvas_pos": {
-          "x": 0.72,
-          "y": 0.72
+          "x": 0.84,
+          "y": 0.47
         }
       },
       "state_timeline": [
@@ -2168,8 +2200,8 @@ window.freehandNdstgDemo = {
         "shape": "round_rect",
         "size": 12,
         "canvas_pos": {
-          "x": 0.76,
-          "y": 0.86
+          "x": 0.56,
+          "y": 0.82
         }
       },
       "state_timeline": [
@@ -2201,8 +2233,8 @@ window.freehandNdstgDemo = {
         "shape": "round_rect",
         "size": 12,
         "canvas_pos": {
-          "x": 0.92,
-          "y": 0.58
+          "x": 0.36,
+          "y": 0.47
         }
       },
       "state_timeline": [
@@ -2211,14 +2243,15 @@ window.freehandNdstgDemo = {
           "scene_id": "SC_0012",
           "location_id": "LOC_LOOKOUT",
           "type": "state",
-          "change_summary": "清晨6点沿江风光带2号观光台：文艺知性女人（红长裙白披肩）在此眺望江面，黄警官运动服跑步至此、女人递水擦汗；第三张纸条命在此杀“" +
-            "我身边的女人”对准头部或心脏——目标身份仅推测为黄警官妻子。第10章:115,129-141。",
+          "change_summary": "清晨6点沿江风光带2号观光台（离江沿岸；离城被离江截断分河东/河西共9区，山青区为河东第5区，第9章:3-7）：文艺知性女人（" +
+            "红长裙白披肩）在此眺望江面，黄警官运动服跑步至此、女人递水擦汗；第三张纸条命在此杀“我身边的女人”对准头部或心脏——" +
+            "目标身份仅推测为黄警官妻子。第10章:115,129-141。",
           "viz_state": {
             "color": "#9aa5b1",
             "status_tag": "狙击目标点（推测）"
           },
           "type_attrs": {
-            "区域": "离江沿岸"
+            "区域": "离江沿岸（河东山青区第5区一带）"
           }
         }
       ]
@@ -2234,8 +2267,8 @@ window.freehandNdstgDemo = {
         "shape": "round_rect",
         "size": 12,
         "canvas_pos": {
-          "x": 0.9,
-          "y": 0.74
+          "x": 0.6,
+          "y": 0.64
         }
       },
       "state_timeline": [
@@ -2244,13 +2277,14 @@ window.freehandNdstgDemo = {
           "scene_id": "SC_0012",
           "location_id": "LOC_ROOM601",
           "type": "state",
-          "change_summary": "粉红酒店601房：王子凯揪住胖子前台头发逼问出501房号后在此开601房；第10章电话中自称在601电竞房（大投屏、立体环绕音响）。第9章:177-187；第10章:21。",
+          "change_summary": "粉红酒店601房：王子凯揪住胖子前台头发逼问出501房号后在此开601房；第10章电话中自称在601电竞房（大投屏、" +
+            "立体环绕音响）。第9章:177-187；第10章:21。原文未叙601在几楼（501为五楼朝南系文本明示）。",
           "viz_state": {
             "color": "#9aa5b1",
             "status_tag": "尾随开房"
           },
           "type_attrs": {
-            "区域": "粉红酒店六楼"
+            "区域": "粉红酒店（501为五楼朝南，文本明示；601楼层未叙）"
           }
         }
       ]
@@ -2261,7 +2295,7 @@ window.freehandNdstgDemo = {
       "aliases": [],
       "entity_type": "character",
       "layer": "factual",
-      "lifespan_ticks": [2, 16],
+      "lifespan_ticks": [1, 16],
       "viz_base": {
         "shape": "circle",
         "size": 10,
@@ -2272,20 +2306,35 @@ window.freehandNdstgDemo = {
       },
       "state_timeline": [
         {
+          "tick": 1,
+          "scene_id": "SC_0001",
+          "location_id": "LOC_GAOYANG_HOME",
+          "type": "state",
+          "change_summary": "穿越清晨家庭背景：五口之家长辈（爷爷），与奶奶同住老屋；本tick仅家庭在场背景，爷爷房异象见T2梦境回溯。第1章:27,85。",
+          "viz_state": {
+            "color": "#8a8f98",
+            "status_tag": "家庭背景"
+          },
+          "type_attrs": {
+            "身份": "高阳爷爷"
+          }
+        },
+        {
           "tick": 2,
           "scene_id": "SC_0001",
           "location_id": "LOC_GAOYANG_HOME",
           "type": "state",
           "change_summary": "梦回四岁（第1章）/五岁（第2章转述）两说并存的夏夜：隔门缝似见爷爷房内不似人类的粗大手臂（鳞片形态细节为第2章向李薇薇转述）" +
-            "；翌日“离世”、官方说法心脏病，遗体白布下疑一只手残缺，高阳妹妹未见最后一面。第1章:83-115；第2章:141,165-173。" +
-            "推测层：高阳第8章认定“爷爷肯定是兽”（第8章:43），属高阳推断非定论，见T16后继状态。",
+            "；翌日“离世”，高阳疑问式回顾“官方死因心脏病？为什么会少一只手”（第1章:113），白布下仿佛一只手残缺（第1章:111）" +
+            "，高阳妹妹未见最后一面。第1章:83-115；第2章:141,165-173。推测层：高阳第8章推测“爷爷必为兽”（" +
+            "第8章:43），属高阳推断非定论，见T16后继状态。",
           "viz_state": {
             "color": "#8a8f98",
             "status_tag": "梦中疑兽（推测）"
           },
           "type_attrs": {
             "身份": "高阳爷爷（已故）",
-            "生死": "已离世（官方死因：心脏病，存疑）"
+            "生死": "已离世（死因存疑）"
           }
         },
         {
@@ -2311,7 +2360,7 @@ window.freehandNdstgDemo = {
       "aliases": [],
       "entity_type": "character",
       "layer": "factual",
-      "lifespan_ticks": [2, 16],
+      "lifespan_ticks": [1, 16],
       "viz_base": {
         "shape": "circle",
         "size": 10,
@@ -2322,12 +2371,26 @@ window.freehandNdstgDemo = {
       },
       "state_timeline": [
         {
+          "tick": 1,
+          "scene_id": "SC_0001",
+          "location_id": "LOC_GAOYANG_HOME",
+          "type": "state",
+          "change_summary": "穿越清晨饭桌：慈眉善目的老奶奶坐背靠屋门上座，伸手摸妹妹头打圆场“先送哥哥再送妹妹”。第1章:9,17。",
+          "viz_state": {
+            "color": "#8a8f98",
+            "status_tag": "饭桌奶奶"
+          },
+          "type_attrs": {
+            "身份": "高阳奶奶"
+          }
+        },
+        {
           "tick": 2,
           "scene_id": "SC_0001",
           "location_id": "LOC_GAOYANG_HOME",
           "type": "state",
-          "change_summary": "幼年四岁夏夜在爷爷房中（与爷爷同室），梦境中其安危未明；成年时点和蔼可亲（第1章:27）。其死生：原文第1-10章未叙奶奶死亡事件，" +
-            "不臆测。第8章高阳推测“奶奶跟爷爷在一个房间，恐怕也是兽无疑”——推测。第8章:45。",
+          "change_summary": "四岁夏夜梦境中其与爷爷同处一房（第1章:85 梦境背景），但梦中只见爷爷房粗大手臂；其安危未明，成年时点和蔼可亲（第1章:27）" +
+            "。原文第1-10章未叙奶奶死亡事件，不臆测。第8章高阳推测“奶奶跟爷爷在一个房间，恐怕也是兽无疑”——推测。第8章:45。",
           "viz_state": {
             "color": "#8a8f98",
             "status_tag": "推测同室（推测）"
@@ -2451,7 +2514,7 @@ window.freehandNdstgDemo = {
       "aliases": ["老妹"],
       "entity_type": "character",
       "layer": "factual",
-      "lifespan_ticks": [2, 16],
+      "lifespan_ticks": [1, 16],
       "viz_base": {
         "shape": "circle",
         "size": 10,
@@ -2462,11 +2525,27 @@ window.freehandNdstgDemo = {
       },
       "state_timeline": [
         {
+          "tick": 1,
+          "scene_id": "SC_0001",
+          "location_id": "LOC_GAOYANG_HOME",
+          "type": "state",
+          "change_summary": "穿越清晨饭桌：大眼睛小女孩（约四五岁）气鼓鼓喊“爸爸要送我去幼儿园”，趴桌扒小米粥。第1章:9,15。",
+          "viz_state": {
+            "color": "#7fb069",
+            "status_tag": "饭桌妹妹"
+          },
+          "type_attrs": {
+            "身份": "高阳妹妹（幼年）"
+          }
+        },
+        {
           "tick": 2,
           "scene_id": "SC_0001",
           "location_id": "LOC_GAOYANG_HOME",
           "type": "state",
-          "change_summary": "幼年的妹妹（约四五岁）与高阳同桌吃饭；爷爷离世时跟高阳一样未见最后一面。第1章:9-17,105。",
+          "change_summary": "次日十点家中：高阳从梦中惊醒，妹妹坐在床头歪头问“老哥，做噩梦啦？”；高阳问怎么在他房间，妹妹嫌弃说太阳晒屁股老妈让叫起床，" +
+            "随后走出房间。第1章:129-141。（穿越清晨饭桌早餐见T1状态；爷爷离世时兄妹未见最后一面见T2爷爷状态与第1章:105。" +
+            "）",
           "viz_state": {
             "color": "#7fb069",
             "status_tag": "幼年妹妹"
@@ -2557,7 +2636,7 @@ window.freehandNdstgDemo = {
     {
       "entity_id": "ENT_LIUDAYE",
       "canonical_name": "刘大爷",
-      "aliases": ["刘大"],
+      "aliases": [],
       "entity_type": "character",
       "layer": "factual",
       "lifespan_ticks": [14, 14],
@@ -2642,16 +2721,17 @@ window.freehandNdstgDemo = {
           "scene_id": "SC_0012",
           "location_id": "LOC_PINK_HOTEL",
           "type": "state",
-          "change_summary": "第10章青灵自述：很小就觉醒，遇见的第一个人类是表哥；表哥与很多女孩睡过，直到与人类女孩发生关系后才察觉异常并觉醒，" +
-            "其后死亡（青灵述“如果表哥不觉醒，也就不会死”）。其判别法（男性兽瞬间反应/男性人慢慢反应、女性只可意会不可言传、从未与人类发生关系者不会察觉）" +
-            "由表哥口传青灵，为第4章男性测试与第10章生理差异说的出处。第10章:85-101。表哥姓名、生死细节原文未详。",
+          "change_summary": "仅于第10章被青灵转述（人不在501房、未在场；location_id 记叙事所在场景地点，非其本人所在地）。青灵很小就觉醒，" +
+            "遇见的第一个人类是表哥；表哥与很多女孩睡过，直到与人类女孩发生关系后才察觉异常并觉醒。高阳推测“如果表哥不觉醒，也就不会死”" +
+            "（ch10:91 高阳语，非青灵述）。其判别法（男性兽瞬间反应/男性人慢慢反应、女性只可意会不可言传、从未与人类发生关系者不会察觉）" +
+            "由表哥口传青灵，为第4章男性测试与第10章生理差异说的出处。第10章:85-101。表哥姓名与生死细节原文未叙。",
           "viz_state": {
             "color": "#9b7ede",
             "status_tag": "判别法来源"
           },
           "type_attrs": {
-            "身份": "青灵表哥（已故）",
-            "生死": "已死亡（青灵述）"
+            "身份": "青灵表哥（仅被转述）",
+            "生死": "未叙（高阳推测其已死）"
           }
         }
       ]
@@ -2679,7 +2759,7 @@ window.freehandNdstgDemo = {
           "type": "state",
           "change_summary": "青灵自李薇薇身后以唐刀一击刺穿其心脏，刀身银白不沾一滴血；青灵以指划刃将近150cm唐刀折叠收入次元空间。第3章:95-115。持有人：青灵。",
           "viz_state": {
-            "color": "#c0c8d0",
+            "color": "#a8b8c8",
             "status_tag": "青灵刺杀"
           },
           "type_attrs": {
@@ -2693,7 +2773,7 @@ window.freehandNdstgDemo = {
           "type": "state",
           "change_summary": "青灵俯冲以唐刀抵住黄警官喉结，因其以枪抵挡而收刀；刀刃不沾血，唐刀在其手中折叠消失。第7章:13-27。",
           "viz_state": {
-            "color": "#c0c8d0",
+            "color": "#a8b8c8",
             "status_tag": "收刀消失"
           },
           "type_attrs": {
@@ -2723,10 +2803,11 @@ window.freehandNdstgDemo = {
           "scene_id": "SC_0003",
           "location_id": "LOC_GAOYANG_BEDROOM",
           "type": "state",
-          "change_summary": "高阳枕头底下藏着一把锋利小巧的匕首——青灵卧室测试时预置的杀器（若高阳无反应即杀）；穿好衣服后轻轻一扬手，匕首飞回其手并旋转消失。第4章:41-43。持有人：青灵。",
+          "change_summary": "高阳枕头底下藏着一把锋利小巧的匕首——青灵卧室测试前已置于枕下（原文只写发现匕首，青灵测试后扬手收回并以“你要没反应才杀你”" +
+            "解释）。穿好衣服后轻轻一扬手，匕首飞回其手并旋转消失。第4章:41-55。持有人：青灵。",
           "viz_state": {
-            "color": "#c0c8d0",
-            "status_tag": "枕下预置"
+            "color": "#b8a888",
+            "status_tag": "枕下发现"
           },
           "type_attrs": {
             "持有人": "青灵"
@@ -2739,7 +2820,7 @@ window.freehandNdstgDemo = {
           "type": "state",
           "change_summary": "青灵远程操控匕首扎坏黄警官警车前胎；公园伏击时她掷出三把匕首佯攻，被黄警官三枪击落火星。第6章:113；第7章:5-9。持有人：青灵。",
           "viz_state": {
-            "color": "#c0c8d0",
+            "color": "#b8a888",
             "status_tag": "扎胎佯攻"
           },
           "type_attrs": {
@@ -2772,11 +2853,12 @@ window.freehandNdstgDemo = {
           "change_summary": "第1章当场：子弹射入精神病人太阳穴贯穿头骨——开枪者原文当时未点名，仅称“几名警察冲上来”；第4章揭晓开枪者为黄琦（" +
             "第4章:247）。此处仅记枪弹事件与归属（黄琦）分属两处出处，不得混写。第1章:47-67。",
           "viz_state": {
-            "color": "#8a3324",
+            "color": "#5c4a3a",
             "status_tag": "击毙开枪"
           },
           "type_attrs": {
-            "持有人": "黄琦（开枪者第4章揭晓）"
+            "持有人": "未明示（T1当场无主，第4章揭晓为黄琦）",
+            "状态": "开枪击毙精神病人"
           }
         },
         {
@@ -2786,7 +2868,7 @@ window.freehandNdstgDemo = {
           "type": "state",
           "change_summary": "公园伏击：黄警官拔出腰间配枪三枪击落佯攻匕首，又以枪身抵挡青灵的唐刀，被唐刀切成两半、两根手指被切落——枪身毁损，青灵据此判定其非嗔兽。第7章:5-15,27-29。",
           "viz_state": {
-            "color": "#8a3324",
+            "color": "#5c4a3a",
             "status_tag": "斩断于唐刀"
           },
           "type_attrs": {
@@ -2807,7 +2889,7 @@ window.freehandNdstgDemo = {
         "shape": "diamond",
         "size": 9,
         "canvas_pos": {
-          "x": 0.88,
+          "x": 0.93,
           "y": 0.42
         }
       },
@@ -2817,13 +2899,14 @@ window.freehandNdstgDemo = {
           "scene_id": "SC_0011",
           "location_id": "LOC_QINGYANG_BRIDGE_EAST",
           "type": "state",
-          "change_summary": "青灵以金属能力从江中拉起长方形铁盒（胶带封死，超感知20米/控制10米10公斤上限，靠高阳环抱增援约一米）；划开胶带见内藏拆卸状态M82A1。第9章:43-69。",
+          "change_summary": "青灵以金属能力从江中拉起长方形铁盒（胶带封死，超感知20米/控制10米10公斤上限，靠高阳环抱增援约一米）；划开胶带见内藏拆卸状态M82A1，" +
+            "青灵取出背包套盒命高阳背上。第9章:43-69,83-87。T18持有人记高阳背负。",
           "viz_state": {
             "color": "#6b7c8d",
             "status_tag": "江中拉起"
           },
           "type_attrs": {
-            "持有人": "青灵"
+            "持有人": "高阳背负（青灵取出/装包）"
           }
         },
         {
@@ -2853,8 +2936,8 @@ window.freehandNdstgDemo = {
         "shape": "diamond",
         "size": 10,
         "canvas_pos": {
-          "x": 0.9,
-          "y": 0.48
+          "x": 0.82,
+          "y": 0.42
         }
       },
       "state_timeline": [
@@ -2864,14 +2947,15 @@ window.freehandNdstgDemo = {
           "location_id": "LOC_QINGYANG_BRIDGE_EAST",
           "type": "state",
           "change_summary": "铁盒内拆卸状态的黑色狙击枪，整齐镶嵌内盒；系统观测耗1幸运点：M82A1半自动反器材步枪、12.7毫米、弹匣10发、" +
-            "有效射程1800米、重14kg。第9章:69-81。归属：黄琦预置筹备（高阳推测“他筹备已久，一直藏在这”），持有人青灵取出背包待背。" +
-            "第9章:81-87。",
+            "有效射程1800米、重14kg。第9章:69-81。归属：高阳推测黄琦筹备已久一直藏此待机（第9章:81 高阳推测）" +
+            "；青灵取出背包命高阳背上（第9章:83-87）。T18持有人记高阳背负，青灵取出/装包。",
           "viz_state": {
-            "color": "#2b2b2b",
+            "color": "#3a3f44",
             "status_tag": "铁盒内现形"
           },
           "type_attrs": {
-            "持有人": "青灵（黄琦预置）"
+            "持有人": "高阳背负（青灵取出/装包）",
+            "预置": "高阳推测黄琦预置"
           }
         },
         {
@@ -2881,7 +2965,7 @@ window.freehandNdstgDemo = {
           "type": "state",
           "change_summary": "501房内青灵组装好狙击枪，待次日清晨6点执行第三张纸条。第10章:7。",
           "viz_state": {
-            "color": "#2b2b2b",
+            "color": "#3a3f44",
             "status_tag": "501组装完成"
           },
           "type_attrs": {
@@ -2895,7 +2979,7 @@ window.freehandNdstgDemo = {
           "type": "state",
           "change_summary": "清晨6点青灵将情趣椅推到窗边架起狙击枪（消音器），对准2号观光台目标扣动扳机；枪口瞬间被从天而降的黑影挡住，子弹打中人影——王子凯。第10章:123-155,161-163。",
           "viz_state": {
-            "color": "#2b2b2b",
+            "color": "#3a3f44",
             "status_tag": "开枪挡枪"
           },
           "type_attrs": {
@@ -3002,7 +3086,7 @@ window.freehandNdstgDemo = {
           "type": "state",
           "change_summary": "青灵丢给高阳一小瓶特效药（普通蓝药水外形），叮嘱用完处理掉别让任何人看到；高阳藏进被子。第4章:71-75。持有人：青灵→高阳。",
           "viz_state": {
-            "color": "#4a90d9",
+            "color": "#2e9e7b",
             "status_tag": "交付蓝药水"
           },
           "type_attrs": {
@@ -3016,7 +3100,7 @@ window.freehandNdstgDemo = {
           "type": "state",
           "change_summary": "当夜用药后次日伤口愈合得差不多、只剩红色痕迹像蚊虫叮咬挠伤，掩去脸伤来历（黄警官9点问询时高阳称虫咬）。第4章:131；第5章:15-17。",
           "viz_state": {
-            "color": "#4a90d9",
+            "color": "#2e9e7b",
             "status_tag": "伤愈掩伤"
           },
           "type_attrs": {
@@ -3046,10 +3130,9 @@ window.freehandNdstgDemo = {
           "scene_id": "SC_0001",
           "location_id": "LOC_GAOYANG_HOME",
           "type": "state",
-          "change_summary": "惊醒后十点手机微信响起（李薇薇回复“我答应你”）——注：王子凯冒发告白前情在第2章回溯，本tick仅记当晚微信事件，" +
-            "整蛊前情归T3/T19王子凯状态。第1章:145-147；第2章:23。持有人：高阳。",
+          "change_summary": "惊醒后十点手机微信响起（李薇薇回复“我答应你”）。第1章:145-147；第2章:23。持有人：高阳。整蛊前情（王子凯两天前偷高阳手机冒充告白）见T3转移状态。",
           "viz_state": {
-            "color": "#5b8def",
+            "color": "#5b7fd9",
             "status_tag": "微信响起"
           },
           "type_attrs": {
@@ -3057,14 +3140,60 @@ window.freehandNdstgDemo = {
           }
         },
         {
+          "tick": 3,
+          "scene_id": "SC_0002",
+          "location_id": "LOC_DAWAN_PLAZA",
+          "type": "state",
+          "change_summary": "回溯转移（两天前）：王子凯（高阳死党）偷了高阳的手机，给李薇薇发一段长达三百字的“深情告白”整蛊高阳；高阳发现时已无法撤回、" +
+            "补发解释无果，李薇薇两天未回、学校故意躲他后微信回复“我答应你”。第2章:5-31,135。持有人：高阳→王子凯（冒用）" +
+            "→高阳。",
+          "viz_state": {
+            "color": "#5b7fd9",
+            "status_tag": "王子凯冒用告白"
+          },
+          "type_attrs": {
+            "持有人": "高阳（王子凯曾冒用）"
+          }
+        },
+        {
+          "tick": 6,
+          "scene_id": "SC_0003",
+          "location_id": "LOC_GAOYANG_BEDROOM",
+          "type": "state",
+          "change_summary": "卧室夜：妹妹掏出手机展示lo裙（只要498、立省198），以“告诉爸妈你满脸血”威胁；高阳拿起手机从下个月生活费转几百块给妹妹息事宁人，" +
+            "妹妹拿着手机欢快跑走。第4章:107-127。持有人：高阳→妹妹（转账）。注：转账经高阳手机发出，付款方持有人仍记高阳，" +
+            "收款方妹妹另用其手机。",
+          "viz_state": {
+            "color": "#5b7fd9",
+            "status_tag": "转妹妹生活费"
+          },
+          "type_attrs": {
+            "持有人": "高阳（向妹妹转账）"
+          }
+        },
+        {
+          "tick": 9,
+          "scene_id": "SC_0005",
+          "location_id": "LOC_TEACHING_OFFICE",
+          "type": "state",
+          "change_summary": "教导处笔录：黄警官称“由于查案需要，我看了李薇薇的微信记录，你跟她表白，她答应了”（第5章:59）——警方查看的是李薇薇一方微信记录，" +
+            "非高阳手机；高阳手机在此仅作对话背景，不单独记持有人转移。第5章:59。",
+          "viz_state": {
+            "color": "#5b7fd9",
+            "status_tag": "笔录看微信记录"
+          },
+          "type_attrs": {
+            "持有人": "高阳（背景；警方看李薇薇微信）"
+          }
+        },
+        {
           "tick": 19,
           "scene_id": "SC_0012",
           "location_id": "LOC_PINK_HOTEL",
           "type": "state",
-          "change_summary": "第10章王子凯来电劝阻高阳（601电竞房群发“冲动是魔鬼”），高阳挂断；黄警官9点笔录亦看过李薇薇微信记录（表白与答应）" +
-            "。第5章:59；第10章:13-23。持有人：高阳（来电方王子凯）。",
+          "change_summary": "第10章王子凯来电劝阻高阳（自601电竞房“冲动是魔鬼”），高阳挂断。第10章:13-23。持有人：高阳（来电方王子凯）。",
           "viz_state": {
-            "color": "#5b8def",
+            "color": "#5b7fd9",
             "status_tag": "王子凯劝阻来电"
           },
           "type_attrs": {
@@ -3084,7 +3213,7 @@ window.freehandNdstgDemo = {
         "shape": "diamond",
         "size": 8,
         "canvas_pos": {
-          "x": 0.88,
+          "x": 0.8,
           "y": 0.7
         }
       },
@@ -3096,7 +3225,7 @@ window.freehandNdstgDemo = {
           "type": "state",
           "change_summary": "粉红酒店前台：高阳青灵均忘带/未带身份证，胖子拒开房；青灵当街搜王子凯身取出其身份证，在前台登记入住501。第9章:129-173。持有人：王子凯→青灵（借用开房）。",
           "viz_state": {
-            "color": "#d9c9a3",
+            "color": "#c9a86a",
             "status_tag": "借证登记"
           },
           "type_attrs": {
@@ -3155,9 +3284,10 @@ window.freehandNdstgDemo = {
           "scene_id": "SC_0009",
           "location_id": "LOC_GAOYANG_HOME",
           "type": "state",
-          "change_summary": "结算新得27个幸运点共30个；面板先自然浮动至12/12/11/11/10/10（身体机能浮动），再全加运气突破30触发全部属性+6（" +
-            "终值18/18/17/17/17/16、运气30）；另触发隐藏版面但运气不够未解锁；系统附带刀神/枪神满级条文读数（" +
-            "见RULE_TALENT_SEQUENCE T14后继）。第8章:69-159。",
+          "change_summary": "结算新得27个幸运点共30个；面板先自然浮动至12/12/11/11/10/10（身体机能浮动，第8章:75-81）" +
+            "，再全加运气突破30触发全部属性+6（终值18/18/17/17/17/16、运气30，第8章:137-145；注精神浮动10+6≠17，" +
+            "原文数值自相不一致，照录不校正）；另触发隐藏版面但运气不够未解锁；系统附带刀神/枪神满级条文读数（见RULE_TALENT_SEQUENCE T16）" +
+            "。第8章:69-159。",
           "viz_state": {
             "color": "#f2c14e",
             "status_tag": "运气30+隐藏版面"
@@ -3204,13 +3334,14 @@ window.freehandNdstgDemo = {
           "scene_id": "SC_0008",
           "location_id": "LOC_MALATANG_STALL",
           "type": "state",
-          "change_summary": "实证指向：黄警官点名麻辣烫摊主刘大爷是迷失者，对不想听到的内容自动忽略。第7章:73-81。黄警官本人已被青灵判非嗔兽、后自认觉醒者，故痴兽假设落空于其人，但规则本身成立。",
+          "change_summary": "黄警官当场判定刘大爷为迷失者，对不想听到的内容自动忽略（第7章:73-81）。刘大爷痴兽身份仅黄警官当场判定，原文未以他人证实，" +
+            "不作定论。黄警官本人已被青灵判非嗔兽、后自认觉醒者，故痴兽假设落空于其人。",
           "viz_state": {
             "color": "#7fb069",
             "status_tag": "迷失者实证"
           },
           "type_attrs": {
-            "规则": "刘大爷为迷失者实证"
+            "规则": "刘大爷为黄警官判定之迷失者（未证实）"
           }
         }
       ]
@@ -3262,6 +3393,87 @@ window.freehandNdstgDemo = {
           }
         }
       ]
+    },
+    {
+      "entity_id": "ENT_LI_PARENTS",
+      "canonical_name": "李薇薇父母",
+      "aliases": [],
+      "entity_type": "character",
+      "layer": "factual",
+      "lifespan_ticks": [10, 11],
+      "viz_base": {
+        "shape": "circle",
+        "size": 10,
+        "canvas_pos": {
+          "x": 0.6,
+          "y": 0.46
+        }
+      },
+      "state_timeline": [
+        {
+          "tick": 10,
+          "scene_id": "SC_0006",
+          "location_id": "LOC_HALL",
+          "type": "state",
+          "change_summary": "灵堂棺旁：李薇薇父母身穿黑西装和黑礼服站在棺材旁，不断朝前来吊唁的人鞠躬；妻子止不住哭泣，丈夫扶着妻子满脸悲怆。班主任带学生上香后与父母握手交谈。" +
+            "第5章:129-141。父母仅以角色出场、无姓名，作 hedged 实体建模（在场行动见文本）。",
+          "viz_state": {
+            "color": "#7d8590",
+            "status_tag": "棺旁鞠躬"
+          },
+          "type_attrs": {
+            "身份": "李薇薇父母（无姓名）"
+          }
+        },
+        {
+          "tick": 11,
+          "scene_id": "SC_0006",
+          "location_id": "LOC_HALL",
+          "type": "state",
+          "change_summary": "茶水间对峙期间父母仍在灵堂棺旁（黄警官离茶水间后青灵透过门缝看向灵堂）；T11以灵堂在场续记，父母未入茶水间。第6章:57。",
+          "viz_state": {
+            "color": "#7d8590",
+            "status_tag": "灵堂在场"
+          },
+          "type_attrs": {
+            "身份": "李薇薇父母（无姓名）"
+          }
+        }
+      ]
+    },
+    {
+      "entity_id": "ENT_LOOKOUT_WOMAN",
+      "canonical_name": "观光台女人（推测为黄警官妻子）",
+      "aliases": [],
+      "entity_type": "character",
+      "layer": "factual",
+      "lifespan_ticks": [20, 20],
+      "viz_base": {
+        "shape": "circle",
+        "size": 9,
+        "canvas_pos": {
+          "x": 0.86,
+          "y": 0.42
+        }
+      },
+      "state_timeline": [
+        {
+          "tick": 20,
+          "scene_id": "SC_0012",
+          "location_id": "LOC_LOOKOUT",
+          "type": "state",
+          "change_summary": "清晨2号观光台：气质文艺知性女人（红长裙白披肩）眺望江面；黄警官跑步至此，她递矿泉水、顺手拿毛巾替他擦汗，动作亲切自然，" +
+            "短暂交谈后含情脉脉目送其离开。高阳问“他老婆？”青灵点头看法相同：“她老婆可能察觉到他的觉醒者身份……黄警官决定除掉她，" +
+            "以防万一，所以想借我们的手”（推测）。身份仅推测为黄警官妻子，原文未确证，不作定论。第10章:129-141。",
+          "viz_state": {
+            "color": "#c9a0a0",
+            "status_tag": "目标女人（推测）"
+          },
+          "type_attrs": {
+            "身份": "观光台女人（推测：黄警官妻子，未确证）"
+          }
+        }
+      ]
     }
   ],
   "edges": [
@@ -3281,12 +3493,14 @@ window.freehandNdstgDemo = {
           "scene_id": "SC_0006",
           "relation_type": "同城动线",
           "direction": "undirected",
-          "factual_detail": "高阳与青灵从学校出发赴殡仪馆参加李薇薇遗体告别会，茶水间贴着灵堂。",
+          "factual_detail": "回溯动线（atemporal/回顾）：高阳青灵自学校出发赴殡仪馆参加告别会（第4章班主任组织、第5章抵达）；达万广场与殡仪馆均在山青区。" +
+            "边在T10茶水间场景回顾成立，两端地点不在同tick同场，故标 retrospective。",
           "spatial_relation": {
             "relative_direction": "灵堂侧面，近邻",
             "distance_tier": "同区步行可达（均在山青区）",
             "connectivity": "经学校前往殡仪馆的动线"
-          }
+          },
+          "retrospective": true
         }
       ]
     },
@@ -3312,7 +3526,8 @@ window.freehandNdstgDemo = {
             "relative_direction": "茶水间（山青区）至大桥东桥头，跨江",
             "distance_tier": "同城跨区（河东山青区至河西飞扬区之间）",
             "connectivity": "经青扬大桥连接河东与河西"
-          }
+          },
+          "retrospective": true
         }
       ]
     },
@@ -3581,7 +3796,7 @@ window.freehandNdstgDemo = {
     {
       "edge_id": "EDGE_INT_014",
       "source_id": "ENT_QINGLING",
-      "target_id": "ENT_HUANGQI",
+      "target_id": "ENT_LOOKOUT_WOMAN",
       "edge_category": "entity_interaction",
       "viz_edge": {
         "color": "#c0392b",
@@ -3594,8 +3809,9 @@ window.freehandNdstgDemo = {
           "scene_id": "SC_0012",
           "relation_type": "狙杀委托执行",
           "direction": "directed",
-          "factual_detail": "第三张纸条命6点在2号观景台杀黄警官身边的女人；青灵从501窗架狙开枪，欲杀目标经推测为黄警官妻子，枪口瞬间被黑影挡住，" +
-            "子弹打中人影——王子凯（第10章只写黑影从天而降，绳索倒挂见第11章）。"
+          "factual_detail": "第三张纸条命6点在2号观景台杀“我身边的女人”对准头部或心脏；青灵从501窗架狙开枪，目标为观光台女人（经二人推测为黄警官妻子，" +
+            "未确证，见ENT_LOOKOUT_WOMAN）。枪口瞬间被黑影挡住，子弹打中人影——王子凯（第10章只写黑影从天而降，" +
+            "绳索倒挂见第11章，不回填）。第10章:115,139-155,161-163。"
         }
       ]
     },
@@ -3713,10 +3929,11 @@ window.freehandNdstgDemo = {
         {
           "tick": 14,
           "scene_id": "SC_0008",
-          "relation_type": "同一性（事后揭晓）",
+          "relation_type": "同一性（回溯揭晓）",
           "direction": "directed",
           "factual_detail": "第7章黄警官自陈：三天前被他击毙的“精神病人”正是天赋嗅觉序列175的觉醒者——能分辨兽气味而精神崩溃；其临死前“快跑别相信任何人”" +
-            "是第一时间闻出高阳是人类后的警告（第7章:89-99）。T1当场仅呈现疯癫男人可见形象，同一性于T14回溯锚定，不改写T1。"
+            "是第一时间闻出高阳是人类后的警告（第7章:89-99）。T1当场仅呈现疯癫男人可见形象，同一性于T14回溯锚定，不改写T1。",
+          "retrospective": true
         }
       ]
     },
@@ -3841,9 +4058,9 @@ window.freehandNdstgDemo = {
           "scene_id": "SC_0012",
           "relation_type": "同楼相邻房",
           "direction": "undirected",
-          "factual_detail": "501房与601房同在粉红酒店（五楼镜花水月/六楼601）：王子凯逼问501后开601尾随，电话自601劝阻高阳。第9章:181-187；第10章:21。",
+          "factual_detail": "501房（五楼朝南镜花水月，文本明示）与601房同在粉红酒店：王子凯逼问501后开601尾随，电话自601劝阻高阳。第9章:181-187；第10章:21。原文未叙601楼层。",
           "spatial_relation": {
-            "relative_direction": "上下楼层相邻",
+            "relative_direction": "上下楼层相邻（601楼层未叙）",
             "distance_tier": "同酒店内",
             "connectivity": "电梯/楼梯互通"
           }
@@ -3937,16 +4154,38 @@ window.freehandNdstgDemo = {
       },
       "state_timeline": [
         {
-          "tick": 18,
-          "scene_id": "SC_0011",
+          "tick": 20,
+          "scene_id": "SC_0012",
           "relation_type": "河堤同址",
           "direction": "undirected",
-          "factual_detail": "东桥头桥底河堤即青灵搜寻铁盒处，与2号观光台同在离江沿岸；跨场景SC_0011/SC_0012地点以观光台目标点续记。第9章:13-17；第10章:115,129。",
+          "factual_detail": "沿江回溯动线：东桥头桥底河堤（T18取铁盒）与2号观光台（T20目标点）同在离江沿岸；边于T20以回溯标示沿江关系，" +
+            "桥底地点已离场故标 retrospective。第9章:13-17；第10章:115,129。",
           "spatial_relation": {
             "relative_direction": "桥底河堤至观光台",
             "distance_tier": "沿江同带",
             "connectivity": "沿江步行可达"
-          }
+          },
+          "retrospective": true
+        }
+      ]
+    },
+    {
+      "edge_id": "EDGE_INT_TEACHER_LIPARENTS",
+      "source_id": "ENT_TEACHER",
+      "target_id": "ENT_LI_PARENTS",
+      "edge_category": "entity_interaction",
+      "viz_edge": {
+        "color": "#d9a441",
+        "width": 1.5,
+        "dash": ""
+      },
+      "state_timeline": [
+        {
+          "tick": 10,
+          "scene_id": "SC_0006",
+          "relation_type": "吊唁握手交谈",
+          "direction": "directed",
+          "factual_detail": "班主任带学生上香后上前跟李薇薇父母握手交谈（第5章:135,141）。"
         }
       ]
     }
