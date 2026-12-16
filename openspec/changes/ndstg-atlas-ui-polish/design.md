@@ -32,7 +32,7 @@ semantics and covered by `tests/test_ndstg_panel.py`.
 | Focus frame: exact bbox of the focus-location group, dashed blue border-2, title + progress | FreeHand diverges on membership: frame = primary anchor + every entity clustered at that anchor (all primary-anchor members count as focus in `ndstgClusterLayout`) + scene participants anchored elsewhere; edge geometry is NOT included in the bbox (drop any "exact incl. edges" reading). Dashed `var(--link)` frame, padding 16, title "焦点子图 · 第X章 SNN · 场景名", mono "Tick n/total", 2px `var(--link)` progress; fit centres frame |
 | Spatial corridor: dashed green small arrows, label >180px; edges show once both anchors have appeared in the window | Adapted: quadratic arcs, dashed (`viz_edge.dash`), arrowheads, `var(--ok)` highlight when the scene primary location is an endpoint, mid-arc pill with `relative_direction` when arc > 180 units. Divergence: FreeHand also requires an edge state point at/before the cursor (`ndstgEdgeAt`), so a spatial arc can lag its anchors' first appearance |
 | Belonging edges: dashed straight lines, one per (entity, associated location), flow animation in focus, mid pill | Adapted: one dashed quadratic per entity to its *current* anchor only (bow 0.12), flow animation while in focus (off under `prefers-reduced-motion`), pill at ~65% along the arc showing the status tag on focus/hover/select |
-| Interaction edges: quadratic avoiding anchor cards, sine offset by index, arrow by semantic colour, click jumps scene | Adopted simplified: control point = midpoint + perpendicular bow `clamp(dist*0.22, 18, 70) * (idx odd ? -1 : 1)` + 27-unit endpoint lift when an endpoint sits within 170 units of its anchor (focus ring distance is 104–150, so focus pairs lift; distant pairs do not); arrowheads in `viz_edge.color`; click → jump to the edge's current state's scene start + select source. Divergence: data `entity_interaction` edges only (FCS also builds co-presence matches) |
+| Interaction edges: quadratic avoiding anchor cards, sine offset by index, arrow by semantic colour, click jumps scene | Adopted simplified: control point = midpoint + perpendicular bow `clamp(dist*0.22, 18, 70) * (idx odd ? -1 : 1)` + 26-unit endpoint lift when an endpoint sits within 170 units of its anchor (focus ring distance is 104–150, so focus pairs lift; distant pairs do not); arrowheads in `viz_edge.color`; click → jump to the edge's current state's scene start + select source. Divergence: data `entity_interaction` edges only (FCS also builds co-presence matches) |
 | Transport: Play/Pause amber while playing, restart = `onTickChange(1)`, prev/next scene, 1-tick range, readout SNN · Tick n/total | Adopted with FreeHand extension: the scene-bound clamp and restart-clears-bound are FreeHand additions (FCS has no bound). Accent = `var(--amber)` background while playing (theme token); readout mono tabular "SC_0012 · Tick 19/20" |
 | Three-track table (w-32 label column, minmax(150px,1fr)) over the sliding-window `visibleScenes` only, entity track chips | Deliberate divergence: FreeHand rail lists EVERY scene/entity (20 total, no window culling). Two rows (scene/location), no label column, `minmax(132px, 1fr)`; entity track replaced by participant chips. Rail alignment claim = two-row shape + playhead only |
 | Chapter badge strip / chapter navigation | Rail column header shows "第X章"/"Ch.N" (first chapter containing the scene); no separate chapter chrome — the rail *is* the navigation. PREV/NEXT scene buttons cover stepping |
@@ -134,7 +134,7 @@ end (existing).
 
 One horizontally scrolling grid: header row omitted (title attr), two rows of
 columns. Column = button: line1 "SNN · 第X章" (chapter = first chapter whose
-`scene_ids` contains the scene; 回次 appears only as the rail's chapter label),
+`scene_ids` contains the scene; the rail shows 章 only — no 回次 wording),
 line2 "T{a}-{b}", line3 truncated scene title;
 location row: colour dot + primary location name. Current column (scene at tick)
 gets `.on` + a vertical playhead line positioned by tick-in-scene progress.
@@ -160,19 +160,18 @@ draw (entity → its anchor), exactly one per non-location entity with a state.
 
 ### Node forms (SVG)
 
-- Location anchor card: `g` at centre, rect 176×56 rx 10 fill `var(--side)`
+- Location anchor card: `g` at centre, rect 176×56 rx 10 fill `var(--raised)`
   stroke `var(--hair)`; pin glyph (existing `icon("pin")` paths drawn as SVG
-  `<path>` scaled 0.75) in type colour; name 13px below-right of pin; frame role
-  only. Focus anchor (scene primary) stroke `var(--link)` 1.5px, others hairline;
-  appears-at-tick anchors fade in via opacity class (no animation lib).
-- Character pill: rect w = 56 + name.length*13 (min 96), h 30, rx 15, fill
-  `var(--raised)` stroke hairline; disc r 10 at left with viz colour, initial
-  char 11px theme-safe (`var(--bg)` on the data colour disc); name 12px semibold anchored start after disc; status tag 10px
-  `var(--faint)` under name? Height budget: pill 30 covers one text line; status
-  goes under the pill as tiny text only in focus/selected (else pill = name only,
-  status in detail/list). Rule from spec: "名 11px + 状态小字" — two-line pill
-  h 36 when status present adds height variance; keep h 36 always for stability:
-  name line + status line (· joins tag). ≥28 satisfied.
+  `<path>` scaled 0.9) in type colour; name 13px below-right of pin (names over
+  7 chars truncated with ellipsis, full name in `<title>`/aria); frame role only.
+  Focus anchor (scene primary) stroke `var(--link)` 1.5px, others hairline.
+  Anchors are never faded/hidden once appeared (renderer special-case).
+- Character pill: rect w = max(104, 64 + name.length*14), h 38, rx 19, fill
+  `var(--raised)` stroke hairline (focus: `var(--muted)` stroke); disc r 11 at
+  left with viz colour, initial char 11px in `var(--bg)` on the disc; name 12px
+  semibold after the disc; status tag 10px `var(--faint)` on the second line
+  inside the pill (pill height is fixed at 38, so layout never varies). ≥28
+  satisfied.
 - Rule hexagon: polygon r from mapped size (10–19 → keep 16), label text under
   node (the one SVG-label case), faded ghost: fill none stroke faint.
 

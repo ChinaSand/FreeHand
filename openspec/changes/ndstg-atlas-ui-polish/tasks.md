@@ -31,7 +31,7 @@
   (−/pct/+/fit), fit centres focus box; secondary labels hide below zoom 0.75.
 - [ ] 2.5 Transport: Play/Pause (accent while playing), back-to-start (clears
   bound), prev/next scene, range (min from data), readout "SNN · Tick n/total".
-- [ ] 2.6 Scene rail: two-row columns minmax(132px,1fr), 回次 + T{a}-{b} + title,
+- [ ] 2.6 Scene rail: two-row columns minmax(132px,1fr), 第X章/Ch.N + T{a}-{b} + title,
   location dot+name, current column playhead, click → scene start; participant
   chips in state block select detail.
 - [ ] 2.7 CSS: `.ndstg-*` rewritten on the 4px grid, theme tokens only (viz data
