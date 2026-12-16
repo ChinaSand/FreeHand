@@ -818,6 +818,131 @@ def test_cli_dispatch(tmp_path, monkeypatch):
     assert cli.main(["ndstg"]) == 2
 
 
+# De-case-ified workflow docs (autonomy change): these documents state generic rules
+# and decision procedures only. The wordlist lives here, never in the docs themselves:
+# book title, cast names/aliases, numbered chapter/scene/tick patterns, case words
+# lifted from the previous docs' anecdotes. Generic schema vocabulary (field names,
+# `spatially_unified`, `source_chapters`, generic "Tick N" templates) is allowed.
+WORKFLOW_DOCS = [
+    ROOT / ".freehand" / "skills" / "ndstg" / "SKILL.md",
+    ROOT / ".freehand" / "commands" / "ndstg-deconstruct.md",
+    ROOT / ".freehand" / "commands" / "ndstg-fix.md",
+    ROOT / ".freehand" / "commands" / "ndstg-verify.md",
+    ROOT / "AGENTS.md",
+]
+
+CASE_WORDS = [
+    "异兽迷城", "高阳", "阳阳", "高阳同学", "李薇薇", "薇薇", "黄琦", "黄警官",
+    "青灵", "青翎", "青灵表哥", "王子凯", "小凯", "精神病人", "神经病男人",
+    "班主任", "数学老师", "刘大爷", "胖子前台", "观光台女人", "李薇薇父母",
+    "达万广场", "达万商城", "殡仪馆", "冰棺区", "高阳卧室", "教导处",
+    "街心公园", "麻辣烫", "无摄像头小巷", "粉红酒店", "601房", "501房",
+    "青扬大桥", "东桥头", "灵堂", "咖啡馆", "警局门口", "警察局",
+    "三医院", "观景台", "沿江风光带", "河堤", "夜路", "唐刀", "匕首",
+    "狙击枪", "M82A1", "铁盒", "纸条", "蓝药水", "特效药", "配枪",
+    "身份证（王子凯）", "幸运系统", "痴兽", "迷失者", "人兽判别法",
+    "序列号199", "别相信任何人", "绳索倒挂", "折叠监控", "轻轻一握拳",
+    "四岁", "五岁", "SC_0002", "SC_0007", "爷爷", "奶奶", "爸爸", "父亲",
+    "妈妈", "母亲", "妹妹", "老妹",
+]
+
+CASE_PATTERNS = [
+    r"第\s*\d+\s*章才",
+    r"\bSC_\d{4}\b",
+    r"\bCH_\d{4}\b",
+    r"\bT\d+\s*(?:仍|在|记|状态点)",
+]
+
+
+# Spec deltas of the layout change ride the same scan: syncing them into
+# openspec/specs must persist no case material.
+OPENSPEC_DELTA_DOCS = [
+    ROOT / "openspec" / "changes" / "ndstg-autonomy-layout" / "specs" / "ndstg-atlas-panel" / "spec.md",
+    ROOT / "openspec" / "changes" / "ndstg-autonomy-layout" / "specs" / "ndstg-mechanism" / "spec.md",
+]
+
+BROADER_PATTERNS = CASE_PATTERNS + [
+    r"\bT\d+\b",
+    r"第\s*\d+\s*章",
+]
+
+
+def test_workflow_docs_carry_no_case_material():
+    import re  # noqa: PLC0415
+    for f in WORKFLOW_DOCS + OPENSPEC_DELTA_DOCS:
+        text = f.read_text(encoding="utf-8")
+        for word in CASE_WORDS:
+            assert word not in text, (f.name, word)
+        for pat in BROADER_PATTERNS:
+            assert not re.search(pat, text), (f.name, pat)
+
+
+def test_workflow_docs_carry_no_shipped_name_or_alias(demo):
+    """Data-derived scan (no hand list to drift): no canonical_name or alias from the
+    shipped demo may appear in the workflow docs."""
+    names = set()
+    for e in demo.get("entities", []):
+        if e.get("canonical_name"):
+            names.add(e["canonical_name"])
+        for a in e.get("aliases") or []:
+            names.add(a)
+    assert "异兽迷城" not in names  # sanity: names really parsed from the demo
+    for f in WORKFLOW_DOCS:
+        text = f.read_text(encoding="utf-8")
+        for name in names:
+            assert name not in text, (f.name, name)
+
+
+def test_workflow_docs_carry_autonomy_procedures():
+    docs = {f.name: f.read_text(encoding="utf-8") for f in WORKFLOW_DOCS}
+    skill = docs["SKILL.md"]
+    # fallback chain (data path + chapter directory), ask only when indistinguishable
+    for key in ("参数兜底链", "会话最近", "仓库默认演示数据路径", "ndstg_project/",
+                "同名书目目录", "project.source_chapters", "不可逆删除"):
+        assert key in skill, key
+    # candidate disposition + participant WARN procedure + completion standard
+    flat = skill.replace("\n", "")
+    for key in ("有原文行号支撑即落数据", "纯噪声", "点名", "三轮无进展",
+                "不整体停摆", "以提问结尾", "changed_entities"):
+        assert key in flat, key
+    assert "从未出现" in flat and "移出参与者表" in flat
+    # fallback chain ORDER: data path chain steps appear in the written order
+    chain = skill.replace("\n", "")
+    pos = [chain.index(k) for k in ("参数 > 会话最近", "仓库默认演示数据路径", "ndstg_project/")]
+    assert pos == sorted(pos), pos
+    chpos = [chain.index(k) for k in ("章节目录：参数", "原文根探测", "project.source_chapters")]
+    assert chpos == sorted(chpos), chpos
+    # no blocking wording anywhere: every bare 问人 occurrence must sit in a
+    # negation/exception context ("不问人", "才问人", "不单独等用户裁决" style),
+    # never as an instruction to ask first.
+    scan_docs = dict(docs)
+    scan_docs["AGENTS.md"] = docs["AGENTS.md"].split("## 小说图谱工程（NDSTG）", 1)[1]
+    for name, text in scan_docs.items():
+        flat = text.replace("\n", "")
+        assert "人判" not in flat and "停下报告" not in flat and "停下并报告" not in flat
+        assert "先问人要" not in flat and "先问人索要" not in flat
+        for i in range(len(flat)):
+            if flat.startswith("先问人", i):
+                assert flat[max(0, i - 2):i].endswith("不"), flat[max(0, i - 6):i + 4]
+        assert "等待用户确认" not in flat
+        for i in range(len(flat)):
+            if flat.startswith("等用户裁决", i):
+                assert "不" in flat[max(0, i - 4):i], flat[max(0, i - 8):i + 6]
+        for i in range(len(flat)):
+            if flat.startswith("问人", i):
+                ctx = flat[max(0, i - 12):i + 2]
+                assert not ctx.startswith("先") and (
+                    "不" in ctx[2:] or "不可逆删除时" in ctx or "无法区分时" in ctx), (name, ctx)
+    for name in ("ndstg-deconstruct.md", "ndstg-fix.md", "ndstg-verify.md"):
+        assert "兜底链" in docs[name], name
+        assert "不以提问结尾" in docs[name], name
+    # AGENTS.md autonomy sentences + NDSTG section length cap
+    agents = docs["AGENTS.md"]
+    assert "自主" in agents and "不可逆删除时" in agents
+    section = agents.split("## 小说图谱工程（NDSTG）", 1)[1]
+    assert len(section.strip().splitlines()) <= 35, len(section.strip().splitlines())
+
+
 def test_workflow_files_exist_and_parse():
     from freehand import session  # noqa: PLC0415
     skill = ROOT / ".freehand" / "skills" / "ndstg" / "SKILL.md"

@@ -481,8 +481,178 @@ def test_shipped_cluster_fallbacks_and_rings(tmp_path):
       }));""")
     assert got["nolocAnchor"] == "L"          # no location_id -> primary anchor
     assert got["focusFocus"] is True and got["ctxFocus"] is False
-    assert 120 <= got["focusDist"] <= 180     # focus ellipse rx150/ry104 band (angle-dependent)
+    assert 120 <= got["focusDist"] <= 180     # r1 band for a centred anchor (f large)
     assert got["allClamped"] is True
+
+
+def test_ring_formula_pinned_and_two_ring_split(tmp_path):
+    """ndstgRingR1 follows min(158, max(132, f-96)) exactly at several free spaces
+    (a constant-150 mutant fails), and >6 focus members split onto ring 2.
+    """
+    got = run_helpers(tmp_path, """
+      const r1 = [440, 300, 250, 200, 160, 140, 120, 100].map((f) =>
+        W.ndstgRingR1({x: f, y: 280}));
+      const mkE = (id, type, x, y, loc, name) => ({entity_id: id, entity_type: type,
+        canonical_name: name || id, lifespan_ticks: [1, 99],
+        viz_base: {canvas_pos: {x, y}},
+        state_timeline: [{tick: 1, scene_id: 'S1', location_id: loc,
+          viz_state: {color: '#123456'}}]});
+      const parts = ['P1','P2','P3','P4','P5','P6','P7','P8'];
+      const ents = [mkE('L', 'location', 0.5, 0.5, 'L', 'L')];
+      for (const id of parts) ents.push(mkE(id, 'character', 0.5, 0.5, 'L', id));
+      const proj = {entities: ents,
+        scenes: [{scene_id: 'S1', tick_range: [1, 2], primary_location_id: 'L',
+          participant_ids: parts}],
+        chapters: [{chapter_id: 'CH_0001', scene_ids: ['S1']}], edges: []};
+      const L = W.ndstgClusterLayout(proj, 1);
+      const c = L.get('L');
+      const dists = parts.map((id) => Math.round(Math.hypot(L.get(id).x - c.x, L.get(id).y - c.y)));
+      // pairwise disjoint rendered pills across both rings (half 52x19 for 2-char names)
+      const rects = parts.map((id) => { const p = L.get(id);
+        return {id, x0: p.x - 52, x1: p.x + 52, y0: p.y - 19, y1: p.y + 19}; });
+      let hits = 0;
+      for (let i = 0; i < rects.length; i++) for (let j = i + 1; j < rects.length; j++) {
+        const a = rects[i], b = rects[j];
+        if (a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1) hits++;
+      }
+      console.log(JSON.stringify({r1, dists, hits,
+        focus: parts.map((id) => !!L.get(id).focus)}));""")
+    assert got["r1"] == [158, 158, 154, 132, 132, 132, 132, 132], got["r1"]
+    # centred anchor: f = 280 -> r1 = 158; first six on ring 1, P7/P8 on ring 2 (r1+96)
+    inner, outer = got["dists"][:6], got["dists"][6:]
+    assert all(140 <= d <= 175 for d in inner), got["dists"]
+    assert all(240 <= d <= 270 for d in outer), got["dists"]
+    assert got["hits"] == 0 and all(got["focus"])
+
+
+def test_forced_crowded_layout_flags_degraded(tmp_path):
+    """A world packed with pills must degrade loudly, never silently: every
+    fallback placement is recorded with a kind on the layout, and strict-zone
+    context still lands outside the frame zone (overlap beats in-frame).
+    """
+    got = run_helpers(tmp_path, """
+      const mkE = (id, type, x, y, loc, name) => ({entity_id: id, entity_type: type,
+        canonical_name: name || id, lifespan_ticks: [1, 99],
+        viz_base: {canvas_pos: {x, y}},
+        state_timeline: [{tick: 1, scene_id: 'S1', location_id: loc,
+          viz_state: {color: '#123456'}}]});
+      const ents = [mkE('L', 'location', 0.99, 0.99, 'L', 'L')];
+      // 40 long-named context pills at one far anchor: the ring/grid cannot fit them
+      // all near that anchor, so fallbacks must fire and be flagged.
+      ents.push(mkE('L2', 'location', 0.01, 0.01, 'L2', 'L2'));
+      const ctx = [];
+      for (let i = 0; i < 40; i++) {
+        const id = 'C' + i;
+        ents.push(mkE(id, 'character', 0.01, 0.01, 'L2', '长名字实体编号' + i));
+        ctx.push(id);
+      }
+      // four focus members at the far corner anchor (clamped ring, tight)
+      for (const id of ['F1','F2','F3','F4']) ents.push(mkE(id, 'character', 0.99, 0.99, 'L', id));
+      const proj = {entities: ents,
+        scenes: [{scene_id: 'S1', tick_range: [1, 2], primary_location_id: 'L',
+          participant_ids: ['F1','F2','F3','F4']}],
+        chapters: [{chapter_id: 'CH_0001', scene_ids: ['S1']}], edges: []};
+      const L = W.ndstgClusterLayout(proj, 1);
+      const box = W.ndstgFocusBox(proj, 1, L);
+      const kinds = {};
+      for (const [id, k] of (L.degraded || [])) kinds[id] = k;
+      let inFrame = 0;
+      const rectOf = (p, hw, hh) => ({x0: p.x - hw, x1: p.x + hw, y0: p.y - hh, y1: p.y + hh});
+      for (const id of ctx) {
+        const p = L.get(id);
+        if (!p || !box) continue;
+        const r = rectOf(p, 95, 19);
+        if (r.x0 < box.x + box.w && box.x < r.x1 && r.y0 < box.y + box.h && box.y < r.y1) inFrame++;
+      }
+      // every member's spot finite even under crowding
+      const finite = [...L.values()].every((p) => Number.isFinite(p.x) && Number.isFinite(p.y));
+      console.log(JSON.stringify({degraded: (L.degraded || new Map()).size, kinds,
+        inFrame, finite, hasBox: !!box}));""")
+    assert got["finite"] is True and got["hasBox"] is True
+    assert got["degraded"] > 0, got          # fallbacks are flagged, not silent
+    assert set(got["kinds"].values()) <= {"overlap", "in-frame", "far-from-anchor"}
+    assert got["inFrame"] == 0, got         # context kept out of the frame zone
+
+
+def test_nonfinite_spots_and_focusbox_guards(tmp_path):
+    """NaN canvas_pos must not poison spots or the focus box: toWorld falls back
+    to centre, spots stay finite, and a layout with no finite members yields a
+    null box (never a NaN box that kills fitView)."""
+    got = run_helpers(tmp_path, """
+      const mkE = (id, type, x, y, loc) => ({entity_id: id, entity_type: type,
+        canonical_name: id, lifespan_ticks: [1, 99], viz_base: {canvas_pos: {x, y}},
+        state_timeline: [{tick: 1, scene_id: 'S1', location_id: loc,
+          viz_state: {color: '#123456'}}]});
+      const proj = {entities: [
+          mkE('L', 'location', NaN, NaN, 'L'), mkE('A', 'character', NaN, 0.3, 'L'),
+          mkE('B', 'character', 0.2, undefined, 'L')],
+        scenes: [{scene_id: 'S1', tick_range: [1, 2], primary_location_id: 'L',
+          participant_ids: ['A', 'B']}],
+        chapters: [{chapter_id: 'CH_0001', scene_ids: ['S1']}], edges: []};
+      const L = W.ndstgClusterLayout(proj, 1);
+      const box = W.ndstgFocusBox(proj, 1, L);
+      const allFinite = [...L.values()].every((p) => Number.isFinite(p.x) && Number.isFinite(p.y));
+      const noName = W.ndstgRealHalf({entity_type: 'character'});
+      const badBox = W.ndstgFocusBox(proj, 1, new Map([['L', {x: NaN, y: NaN, anchorId: 'L'}]]));
+      console.log(JSON.stringify({allFinite, boxNull: box === null,
+        boxFinite: box ? [Number.isFinite(box.w), Number.isFinite(box.h), box.w > 0] : null,
+        noName, badBoxNull: badBox === null}));""")
+    assert got["allFinite"] is True
+    assert got["badBoxNull"] is True        # no finite member -> null, not NaN box
+    assert got["noName"] == [52, 19]        # missing name/id -> base pill, no throw
+    assert got["boxNull"] is False and got["boxFinite"] == [True, True, True]
+
+
+def test_half_formula_pinned_in_source():
+    """The panel test's duplicated name-length constants must match workbench.js,
+    so a *14 -> *10 mutant in the renderer fails here even if Node helpers pass."""
+    src = WORKBENCH_JS.read_text(encoding="utf-8")
+    assert "64 + String(e?.canonical_name || e?.entity_id || \"\").length * 14" in src
+    assert "Math.max(104," in src
+    # frame box must not reintroduce the fixed 76 for characters
+    assert '"character" ? 76' not in src and "? 76 :" not in src
+
+
+def test_shipped_focus_membership_tightened_and_pills_disjoint(tmp_path):
+    """Focus predicate (participant AND anchored at primary) + rendered pills disjoint.
+
+    Regression for the crowding fix: the funeral frame previously admitted the two
+    participants anchored at the hall (7 members); the hotel frame admitted 15. Rendered
+    shape rects (character half-width from the shipped pill formula, location 88x28) of
+    focus members must be pairwise disjoint and inside the world at the crowded ticks.
+    """
+    got = run_helpers(tmp_path, """
+      const halfOf = (e) => e.entity_type === 'location' ? [88, 28]
+        : e.entity_type === 'character'
+          ? [Math.max(104, 64 + (e.canonical_name || e.entity_id).length * 14) / 2, 19] : [19, 19];
+      const byId = new Map(d.entities.map((e) => [e.entity_id, e]));
+      const audit = (tick) => {
+        const L = W.ndstgClusterLayout(d, tick);
+        const box = W.ndstgFocusBox(d, tick, L);
+        const rects = (box?.members || []).map((id) => { const p = L.get(id), e = byId.get(id);
+          const [hw, hh] = halfOf(e);
+          return {id, x0: p.x - hw, x1: p.x + hw, y0: p.y - hh, y1: p.y + hh}; });
+        let hits = 0;
+        for (let i = 0; i < rects.length; i++) for (let j = i + 1; j < rects.length; j++) {
+          const a = rects[i], b = rects[j];
+          if (a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1) hits++;
+        }
+        const clipped = rects.filter((r) => r.x0 < 0 || r.y0 < 0 || r.x1 > 880 || r.y1 > 560)
+          .map((r) => r.id);
+        return {members: [...(box?.members || [])].sort(), hits, clipped};
+      };
+      console.log(JSON.stringify({t10: audit(10), t12: audit(12), t19: audit(19), t20: audit(20)}));""")
+    assert got["t10"]["members"] == ["ENT_GAOYANG", "ENT_HUANGQI", "ENT_QINGLING",
+                                     "LOC_FUNERAL_TEAROOM"]
+    assert "ENT_TEACHER" not in got["t10"]["members"]       # hall-anchored participant: context
+    assert "ENT_LI_PARENTS" not in got["t10"]["members"]
+    assert got["t19"]["members"] == ["ENT_FATCLERK", "ENT_QINGLING", "ENT_WANGZIKAI",
+                                     "LOC_PINK_HOTEL"]      # Gao at bridge, lookout unarrived
+    assert got["t20"]["members"] == ["ENT_FATCLERK", "ENT_GAOYANG", "ENT_QINGLING",
+                                     "ENT_WANGZIKAI", "LOC_PINK_HOTEL"]
+    for tick in ("t10", "t12", "t19", "t20"):
+        assert got[tick]["hits"] == 0, (tick, got[tick])
+        assert got[tick]["clipped"] == [], (tick, got[tick])
 
 
 class _StaticServer:

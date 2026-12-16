@@ -258,6 +258,7 @@ dialog.stacked { z-index: 2; }
 .ndstg-zoom-pct { font-family: var(--mono); font-size: 11px; color: var(--soft); min-width: 40px;
   text-align: center; font-variant-numeric: tabular-nums; }
 .ndstg-frame-rect { fill: none; stroke: var(--link); stroke-width: 1.5; stroke-dasharray: 6 4; }
+.ndstg-frame-strip { fill: var(--side); opacity: .92; }
 .ndstg-frame-bar { fill: var(--link); }
 .ndstg-frame-title { font-size: 12px; font-weight: 600; fill: var(--link); }
 .ndstg-frame-tick { font-size: 11px; font-family: var(--mono); fill: var(--soft);
@@ -290,6 +291,39 @@ dialog.stacked { z-index: 2; }
 .ndstg-svg.zoom-low .ndstg-label, .ndstg-svg.zoom-low .ndstg-pill-status { display: none; }
 .ndstg-node.carried { opacity: .72; }
 .ndstg-node.carried .ndstg-pill-card, .ndstg-node.carried .ndstg-rule-poly, .ndstg-node.carried .ndstg-item-poly { stroke-dasharray: 4 3; }
+/* quiet carried non-participants: shape + disc only in fit/low zoom (JS adds .quiet only
+   then); the name returns on hover/selection/keyboard focus. Participant-carried never quiet. */
+.ndstg-node.quiet { opacity: .62; }
+.ndstg-node.quiet .ndstg-pill-name,
+.ndstg-node.quiet .ndstg-pill-status,
+.ndstg-node.quiet .ndstg-label { display: none; }
+.ndstg-node.quiet:hover .ndstg-pill-name,
+.ndstg-node.quiet:hover .ndstg-pill-status,
+.ndstg-node.quiet:hover .ndstg-label,
+.ndstg-node.quiet.selected .ndstg-pill-name,
+.ndstg-node.quiet.selected .ndstg-pill-status,
+.ndstg-node.quiet.selected .ndstg-label,
+.ndstg-node.quiet:focus-visible .ndstg-pill-name,
+.ndstg-node.quiet:focus-visible .ndstg-pill-status,
+.ndstg-node.quiet:focus-visible .ndstg-label,
+.ndstg-node.quiet:focus-within .ndstg-pill-name,
+.ndstg-node.quiet:focus-within .ndstg-pill-status,
+.ndstg-node.quiet:focus-within .ndstg-label { display: block; }
+/* background anchors recede; primary and participant-hosting anchors stay full strength */
+.ndstg-node.anchor-dim .ndstg-anchor-card { opacity: .45; stroke: var(--hair); }
+.ndstg-node.anchor-dim .ndstg-anchor-name { fill: var(--faint); }
+.ndstg-node.anchor-dim:hover .ndstg-anchor-card,
+.ndstg-node.anchor-dim:focus-visible .ndstg-anchor-card,
+.ndstg-node.anchor-dim:focus-within .ndstg-anchor-card,
+.ndstg-node.anchor-dim.selected .ndstg-anchor-card { opacity: 1; }
+.ndstg-node.anchor-dim:hover .ndstg-anchor-name,
+.ndstg-node.anchor-dim:focus-visible .ndstg-anchor-name,
+.ndstg-node.anchor-dim:focus-within .ndstg-anchor-name,
+.ndstg-node.anchor-dim.selected .ndstg-anchor-name { fill: var(--ink); }
+/* one-line notices in the zoom row: hidden labels are discoverable, degraded
+   placements are never silent */
+.ndstg-quiet-hint { color: var(--muted); font-size: 11px; margin-left: 6px; }
+.ndstg-degraded-note { color: var(--err, #d33); font-size: 11px; margin-left: 6px; }
 .ndstg-edge-spatial.retro, .ndstg-edge-interact.retro { opacity: .35; stroke-dasharray: 2 4; }
 .ndstg-edge { stroke-linecap: round; }
 .ndstg-edge-spatial { opacity: .8; }
