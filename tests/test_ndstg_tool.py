@@ -72,7 +72,7 @@ def test_loader_parses_shipped_js_with_concat(demo):
     assert demo["schema"] == "ndstg/4.0-demo"
     assert len(demo["ticks"]) == 20 and len(demo["scenes"]) == 12
     assert len(demo["chapters"]) == 10
-    assert len(demo["entities"]) == 20 and len(demo["edges"]) == 16
+    assert len(demo["entities"]) == 47 and len(demo["edges"]) == 32
     assert demo["ticks"][1]["summary"].startswith("安眠药入睡做梦")
 
 

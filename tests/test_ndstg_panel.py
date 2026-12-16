@@ -96,7 +96,7 @@ def test_demo_project_shape_and_provenance(demo):
     assert len(demo["ticks"]) == 20
     assert [t["tick"] for t in demo["ticks"]] == list(range(1, 21))
     types = {e["entity_type"] for e in demo["entities"]}
-    assert types == {"character", "location", "faction_or_rule"}
+    assert types == {"character", "location", "faction_or_rule", "item"}
     cats = {e["edge_category"] for e in demo["edges"]}
     assert cats == {"spatial_topology", "entity_interaction"}
 
@@ -180,8 +180,11 @@ def test_shipped_helpers_state_at_and_visibility(tmp_path):
     assert got["liBefore"] is None                  # not yet appeared
     assert got["liAt5"] == "已死亡"                  # death state at tick 5
     assert got["liFaded20"] is True
-    assert got["v1nodes"] == ["ENT_GAOYANG", "ENT_PATIENT", "LOC_NIGHT_ROAD"]
-    assert got["v10nonfaded"] == ["EDGE_INT_003", "EDGE_INT_004", "EDGE_INT_005", "EDGE_INT_007"]
+    assert got["v1nodes"] == ["ENT_FAMILY_DAD", "ENT_FAMILY_MOM", "ENT_GAOYANG", "ENT_PATIENT",
+                            "ITEM_PISTOL", "LOC_NIGHT_ROAD"]
+    assert got["v10nonfaded"] == ["EDGE_INT_003", "EDGE_INT_004", "EDGE_INT_005", "EDGE_INT_007",
+                                "EDGE_KIN_GRANDMA", "EDGE_KIN_GRANDPA", "EDGE_KIN_SISTER",
+                                "EDGE_SPATIAL_003"]
     assert got["v10faded"] == ["EDGE_INT_001", "EDGE_INT_002", "EDGE_SPATIAL_001"]
     assert got["e5at10"] == "摊牌告知" and got["e5at9"] is None
     assert got["sceneAt10"] == "SC_0006"

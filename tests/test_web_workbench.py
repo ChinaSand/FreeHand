@@ -80,34 +80,37 @@ def test_atlas_is_the_ndstg_spacetime_graph(client, chrome_page):
           sceneAt10: W.ndstgSceneAt(d, 10)?.scene_id,
           layoutB: layout.get('B'), layoutBrev: rev.get('B'), layoutA: layout.get('A')}; })()""")
     assert probe["ticks"] == 20 and probe["scenes"] == 12
-    assert probe["entities"] == 20 and probe["edges"] == 16
+    assert probe["entities"] == 47 and probe["edges"] == 32
     assert probe["g1"] == "普通人" and probe["g2tick"] == 2 and probe["g5luck"] == 3
     assert probe["liBefore"] is None and probe["liAt5"] == "已死亡" and probe["liFaded20"] is True
-    assert probe["v1nodes"] == ["ENT_GAOYANG", "ENT_PATIENT", "LOC_NIGHT_ROAD"]
-    assert probe["v10live"] == ["EDGE_INT_003", "EDGE_INT_004", "EDGE_INT_005", "EDGE_INT_007"]
+    assert probe["v1nodes"] == ["ENT_FAMILY_DAD", "ENT_FAMILY_MOM", "ENT_GAOYANG", "ENT_PATIENT",
+                                "ITEM_PISTOL", "LOC_NIGHT_ROAD"]
+    assert probe["v10live"] == ["EDGE_INT_003", "EDGE_INT_004", "EDGE_INT_005", "EDGE_INT_007",
+                                "EDGE_KIN_GRANDMA", "EDGE_KIN_GRANDPA", "EDGE_KIN_SISTER",
+                                "EDGE_SPATIAL_003"]
     assert probe["v10faded"] == ["EDGE_INT_001", "EDGE_INT_002", "EDGE_SPATIAL_001"]
-    assert probe["v20edges"] == 16
+    assert probe["v20edges"] == 32
     assert probe["sceneAt10"] == "SC_0006"
     assert probe["layoutB"] == probe["layoutBrev"] and probe["layoutB"]["x"] > 550   # honoured, order-free
     assert probe["layoutA"]["x"] < 640
 
     chrome_page.eval("freehandPanels.openPanel('atlas')")
-    chrome_page.wait_for("document.querySelectorAll('.ndstg-node').length === 20")
+    chrome_page.wait_for("document.querySelectorAll('.ndstg-node').length === 47")
     assert chrome_page.eval("document.querySelector('.drawer-tabs button.on').textContent") \
         == "Spacetime Atlas"
     # exact provenance label (locale en in this browser profile)
     assert chrome_page.eval("document.querySelector('.ndstg-source').textContent") \
         == "Demo data: extracted from 《异兽迷城》 chapters 1-10, per NDSTG v4.0 Schema"
-    # legend: present types/categories + belonging edge + rule-anchor note, no item type
+    # legend: present types (incl. Item now that props are entities) + belonging edge + rule-anchor note
     legend = chrome_page.eval("[...document.querySelectorAll('.ndstg-legend-item')].map((s) => s.textContent.trim())")
-    # exact set: demo types/categories + belonging edge + rule-anchor note; no item type
-    assert set(legend) == {"Character", "Location", "Faction / rule", "Spatial topology",
+    # exact set: demo types/categories + belonging edge + rule-anchor note
+    assert set(legend) == {"Character", "Location", "Faction / rule", "Item", "Spatial topology",
                            "Interaction", "Belongs to place",
                            "Rules without a place hang on the scene's main place"}
     # no flat chapter list anymore: chapters live in the rail (回次) and frame title
     assert chrome_page.eval("document.querySelectorAll('.ndstg-chapter').length") == 0
     assert chrome_page.eval("document.querySelectorAll('.ndstg-rail-col').length") == 12
-    assert chrome_page.eval("document.querySelectorAll('.ndstg-node').length") == 20
+    assert chrome_page.eval("document.querySelectorAll('.ndstg-node').length") == 47
     # transport bar: play/restart/prev/next + range + mono readout n/total
     assert chrome_page.eval("Boolean(document.querySelector('.ndstg-controls .ndstg-play'))")
     assert chrome_page.eval("Boolean(document.querySelector('.ndstg-controls .ndstg-restart'))")
@@ -151,9 +154,9 @@ def test_atlas_is_the_ndstg_spacetime_graph(client, chrome_page):
       [...document.querySelectorAll('.ndstg-node')].map((g) => {
         const s = g.querySelector('.ndstg-shape');
         return s ? s.tagName.toLowerCase() : ''; })""")
-    assert shapes.count("rect") >= 18 and shapes.count("polygon") == 2
-    assert chrome_page.eval("document.querySelectorAll('.ndstg-disc').length") == 6
-    assert chrome_page.eval("document.querySelectorAll('.ndstg-pin').length") == 12
+    assert shapes.count("rect") >= 18 and shapes.count("polygon") == 14
+    assert chrome_page.eval("document.querySelectorAll('.ndstg-disc').length") == 15
+    assert chrome_page.eval("document.querySelectorAll('.ndstg-pin').length") == 18
     # focus frame names the current scene; zoom controls exist with a percentage
     assert "SC_0012" in chrome_page.eval("document.querySelector('.ndstg-frame-title').textContent")
     frame_geom = chrome_page.eval("""(() => { const r = document.querySelector('.ndstg-frame-rect');
@@ -176,11 +179,14 @@ def test_atlas_is_the_ndstg_spacetime_graph(client, chrome_page):
                      "r.dispatchEvent(new Event('input')); })()")
     chrome_page.wait_for("document.querySelector('.ndstg-readout').textContent.includes('Tick 1/20')")
     assert chrome_page.eval("[...document.querySelectorAll('.ndstg-node')]"
-                            ".filter((g) => g.style.display !== 'none').length") == 3
+                            ".filter((g) => g.style.display !== 'none').length") == 6
     assert chrome_page.eval("document.querySelector('.ndstg-node[data-id=ENT_LIWEIWEI]').style.display") == "none"
     # state block: scene factual_summary is the main text; the tick line stays one row
     assert chrome_page.eval("document.querySelector('.ndstg-state-summary').textContent") == \
-        "高阳骑车回家被穿病号服的“精神病人”撞翻，对方抓肩喊“怪物！到处都是怪物！快跑！别相信任何人”，随即被警察一枪击毙；当晚安眠药做梦回四岁夏夜，隔门缝看见爷爷房内粗大鳞手的怪物，翌日爷爷“离世”、遗体缺臂。"
+        ("高阳骑车回家被穿病号服的“精神病人”撞翻，对方抓肩喊“怪物！到处都是怪物！快跑！别相信任何人”，"
+         "随即被警察一枪击毙；当晚安眠药做梦回四岁夏夜，隔门缝看见爷爷房内粗大鳞手的怪物，翌日爷爷“离世”、遗体缺臂。"
+         " 原生家庭五口（爷爷奶奶爸妈妹妹）于穿越清晨饭桌首现（第1章:9-31）；梦境段地点记LOC_GAOYANG_HOME。"
+         "新闻两名护士为标题所指无名受害者，不建实体（第1章:71）。")
     assert chrome_page.eval("document.querySelector('.ndstg-state-tick').textContent") == \
         "Tick 1 · 高阳骑车回家途中被逃跑的精神病男人撞翻，对方抓肩警告“到处都是怪物，别相信任何人”，随即被警察当场击毙。"
     assert chrome_page.eval("document.querySelector('.ndstg-state-title').textContent") == "夜路警告与梦回爷爷房"
@@ -215,7 +221,7 @@ def test_atlas_is_the_ndstg_spacetime_graph(client, chrome_page):
     meta6 = chrome_page.eval("document.querySelector('.ndstg-state-meta').textContent")
     assert "Ch.5–6 身份暴露/灭口" in meta6
     assert "Ch.5 T9-11" in meta6 and "Ch.6 T12-13" in meta6
-    assert "One place" in meta6 and "Continuous time" in meta6
+    assert "Across places" in meta6 and "Continuous time" in meta6
     assert chrome_page.eval("document.querySelector('.ndstg-rail-col[data-scene=SC_0006] .ndstg-rail-top')"
                             ".textContent") == "SC_0006 · Ch.5–6"
     assert "Ch.5–6" in chrome_page.eval("document.querySelector('.ndstg-frame-title').textContent")
@@ -227,7 +233,9 @@ def test_atlas_is_the_ndstg_spacetime_graph(client, chrome_page):
     summary10 = chrome_page.eval("document.querySelector('.ndstg-state-summary').textContent")
     assert summary10 == ("遗体告别会后，青灵在茶水间坦白双重人格（次人格青翎）、人兽比例为1:10000"
                          "（10000个兽中才有1个人）、兽只杀觉醒者的规则，并以刀片抵喉自证；话音未落黄警官推门问"
-                         "“你们说的兽，是什么？”，高阳以游戏搪塞，黄警官接水试探后含笑离去，青灵提议先灭口。")
+                         "“你们说的兽，是什么？”，高阳以游戏搪塞，黄警官接水试探后含笑离去，青灵提议先灭口。"
+                         " 场景分记灵堂（LOC_HALL）与茶水间（LOC_FUNERAL_TEAROOM）两地点，spatially_unified=false；"
+                         "李薇薇父母黑西装礼服站棺旁鞠躬（无名不建实体，见台账）。")
     tick10 = chrome_page.eval("document.querySelector('.ndstg-state-tick').textContent")
     assert tick10.startswith("Tick 10 · ")
     chrome_page.eval("(() => { const r = document.querySelector('.ndstg-range'); r.value = '11'; "
@@ -240,7 +248,7 @@ def test_atlas_is_the_ndstg_spacetime_graph(client, chrome_page):
     chrome_page.eval("document.querySelector('.ndstg-rail-col[data-scene=SC_0006]').click()")
     chrome_page.wait_for("document.querySelector('.ndstg-readout').textContent.includes('Tick 10/20')")
     assert chrome_page.eval("[...document.querySelectorAll('.ndstg-part-chip')].map(c => c.dataset.id)") \
-        == ["ENT_GAOYANG", "ENT_QINGLING", "ENT_HUANGQI"]
+        == ["ENT_GAOYANG", "ENT_QINGLING", "ENT_HUANGQI", "ENT_TEACHER"]
     assert "SC_0006" in chrome_page.eval("document.querySelector('.ndstg-frame-title').textContent")
     # false unity booleans read as their antonyms, never dropped (SC_0002: su=false, tc=true)
     chrome_page.eval("document.querySelector('.ndstg-rail-col[data-scene=SC_0002]').click()")
@@ -259,7 +267,8 @@ def test_atlas_is_the_ndstg_spacetime_graph(client, chrome_page):
       [...document.querySelectorAll('.ndstg-edge-interact')]
         .filter((l) => l.style.display !== 'none' && !l.classList.contains('faded'))
         .map((l) => l.dataset.edge).sort()""")
-    assert live == ["EDGE_INT_003", "EDGE_INT_004", "EDGE_INT_005", "EDGE_INT_007"]
+    assert live == ["EDGE_INT_003", "EDGE_INT_004", "EDGE_INT_005", "EDGE_INT_007",
+                "EDGE_KIN_GRANDMA", "EDGE_KIN_GRANDPA", "EDGE_KIN_SISTER"]
     # dragging past the scene end clamps back inside 10-11
     chrome_page.eval("(() => { const r = document.querySelector('.ndstg-range'); r.value = '20'; "
                      "r.dispatchEvent(new Event('input')); })()")
@@ -569,7 +578,7 @@ def test_atlas_opens_with_no_session(client, chrome_page):
     chrome_page.navigate(server.address(client.httpd, client.hub))
     chrome_page.wait_for("Boolean(window.freehandWorkbench)")
     chrome_page.eval("freehandPanels.openPanel('atlas')")
-    chrome_page.wait_for("document.querySelectorAll('.ndstg-node').length === 20")
+    chrome_page.wait_for("document.querySelectorAll('.ndstg-node').length === 47")
     assert chrome_page.eval("document.querySelectorAll('.ndstg-svg').length") == 1
     assert not chrome_page.exceptions
 
