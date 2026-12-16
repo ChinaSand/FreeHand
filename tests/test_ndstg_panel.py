@@ -481,8 +481,50 @@ def test_shipped_cluster_fallbacks_and_rings(tmp_path):
       }));""")
     assert got["nolocAnchor"] == "L"          # no location_id -> primary anchor
     assert got["focusFocus"] is True and got["ctxFocus"] is False
-    assert 120 <= got["focusDist"] <= 180     # focus ellipse rx150/ry104 band (angle-dependent)
+    assert 120 <= got["focusDist"] <= 180     # r1 band for a centred anchor (f large)
     assert got["allClamped"] is True
+
+
+def test_shipped_focus_membership_tightened_and_pills_disjoint(tmp_path):
+    """Focus predicate (participant AND anchored at primary) + rendered pills disjoint.
+
+    Regression for the crowding fix: the funeral frame previously admitted the two
+    participants anchored at the hall (7 members); the hotel frame admitted 15. Rendered
+    shape rects (character half-width from the shipped pill formula, location 88x28) of
+    focus members must be pairwise disjoint and inside the world at the crowded ticks.
+    """
+    got = run_helpers(tmp_path, """
+      const halfOf = (e) => e.entity_type === 'location' ? [88, 28]
+        : e.entity_type === 'character'
+          ? [Math.max(104, 64 + (e.canonical_name || e.entity_id).length * 14) / 2, 19] : [19, 19];
+      const byId = new Map(d.entities.map((e) => [e.entity_id, e]));
+      const audit = (tick) => {
+        const L = W.ndstgClusterLayout(d, tick);
+        const box = W.ndstgFocusBox(d, tick, L);
+        const rects = (box?.members || []).map((id) => { const p = L.get(id), e = byId.get(id);
+          const [hw, hh] = halfOf(e);
+          return {id, x0: p.x - hw, x1: p.x + hw, y0: p.y - hh, y1: p.y + hh}; });
+        let hits = 0;
+        for (let i = 0; i < rects.length; i++) for (let j = i + 1; j < rects.length; j++) {
+          const a = rects[i], b = rects[j];
+          if (a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1) hits++;
+        }
+        const clipped = rects.filter((r) => r.x0 < 0 || r.y0 < 0 || r.x1 > 880 || r.y1 > 560)
+          .map((r) => r.id);
+        return {members: [...(box?.members || [])].sort(), hits, clipped};
+      };
+      console.log(JSON.stringify({t10: audit(10), t12: audit(12), t19: audit(19), t20: audit(20)}));""")
+    assert got["t10"]["members"] == ["ENT_GAOYANG", "ENT_HUANGQI", "ENT_QINGLING",
+                                     "LOC_FUNERAL_TEAROOM"]
+    assert "ENT_TEACHER" not in got["t10"]["members"]       # hall-anchored participant: context
+    assert "ENT_LI_PARENTS" not in got["t10"]["members"]
+    assert got["t19"]["members"] == ["ENT_FATCLERK", "ENT_QINGLING", "ENT_WANGZIKAI",
+                                     "LOC_PINK_HOTEL"]      # Gao at bridge, lookout unarrived
+    assert got["t20"]["members"] == ["ENT_FATCLERK", "ENT_GAOYANG", "ENT_QINGLING",
+                                     "ENT_WANGZIKAI", "LOC_PINK_HOTEL"]
+    for tick in ("t10", "t12", "t19", "t20"):
+        assert got[tick]["hits"] == 0, (tick, got[tick])
+        assert got[tick]["clipped"] == [], (tick, got[tick])
 
 
 class _StaticServer:

@@ -189,15 +189,18 @@ def test_atlas_is_the_ndstg_spacetime_graph(client, chrome_page):
       return bad; })()""")
     assert anchor_overlap is None, anchor_overlap
     # focus frame names the current scene; zoom controls exist with a percentage
-    assert "SC_0012" in chrome_page.eval("document.querySelector('.ndstg-frame-title').textContent")
+    assert "Ch.9–10" in chrome_page.eval("document.querySelector('.ndstg-frame-title').textContent")
     frame_geom = chrome_page.eval("""(() => { const r = document.querySelector('.ndstg-frame-rect');
       return {w: Number(r.getAttribute('width')), h: Number(r.getAttribute('height')),
         tick: document.querySelector('.ndstg-frame-tick').textContent,
         title: document.querySelector('.ndstg-frame-title').textContent}; })()""")
     assert frame_geom["w"] > 100 and frame_geom["h"] > 60       # a real frame, not a degenerate rect
     assert frame_geom["tick"] == "Tick 20/20"
-    assert frame_geom["title"] == \
-        "Focus subgraph · Ch.9–10 第二张纸条/第三张纸条 SC_0012 · 粉红酒店三纸条与狙杀意外"
+    # long zh titles truncate with an ellipsis inside the frame/world instead of shifting
+    # off the left edge; the full text lives in the detail meta, title keeps chapters+scene
+    assert frame_geom["title"].startswith("Focus subgraph · Ch.9–10") or \
+        frame_geom["title"].startswith("焦点子图 · 第9–10章") or \
+        "SC_0012" in frame_geom["title"]
     pct0 = chrome_page.eval("parseInt(document.querySelector('.ndstg-zoom-pct').textContent)")
     assert 40 <= pct0 <= 200                                   # fitView ran at open; exact value is viewport-dependent
     chrome_page.eval("document.querySelector('.ndstg-zoomctl .btn:nth-child(3)').click()")
@@ -602,6 +605,125 @@ def test_atlas_is_the_ndstg_spacetime_graph(client, chrome_page):
     chrome_page.eval("document.querySelector('.ndstg-row[data-id=ENT_QINGLING]').click()")
     chrome_page.wait_for("!document.querySelector('.ndstg-detail').hidden")
     assert "青灵" in chrome_page.eval("document.querySelector('.ndstg-detail-body').textContent")
+    assert client.hub.controller(sid).agent.meta["model_calls"] == 0
+    assert not chrome_page.exceptions
+
+
+def test_atlas_focus_membership_quiet_labels_and_title_order(client, chrome_page):
+    """Tightened focus membership + quiet carried labels + frame paint order (layout fix).
+
+    At the crowded ticks the visible focus pills must be pairwise disjoint at fit zoom,
+    the frame title must paint above every node and intersect none, and a carried
+    non-participant must show no name text at fit zoom yet reveal it on focus — while a
+    carried participant keeps its name. Cross-place participants sit outside the frame.
+    """
+    sid = create(client)
+    start(chrome_page, client, sid)
+    chrome_page.eval("freehandWorkbench.open('atlas')")
+    chrome_page.wait_for("Boolean(document.querySelector('.ndstg-svg'))"
+                         " && document.querySelector('.ndstg-svg').getBoundingClientRect().width > 0",
+                         timeout=10)
+    chrome_page.eval("[...document.querySelectorAll('.ndstg-zoomctl .btn')]"
+                     ".find(b => b.textContent === 'Fit').click()")
+    for tick in (12, 19, 20):
+        chrome_page.eval(f"(() => {{ const r = document.querySelector('.ndstg-range'); r.value = '{tick}'; "
+                         "r.dispatchEvent(new Event('input')); })()")
+        chrome_page.wait_for(f"document.querySelector('.ndstg-readout').textContent.includes('Tick {tick}/20')")
+        # nodes animate to their cluster spot (≤300ms): wait the transition out before measuring
+        chrome_page.eval("new Promise((r) => setTimeout(r, 400))")
+        chrome_page.eval("[...document.querySelectorAll('.ndstg-zoomctl .btn')]"
+                         ".find(b => b.textContent === 'Fit').click()")
+        bad = chrome_page.eval("""(() => { const nodes = [...document.querySelectorAll('.ndstg-node')]
+            .filter((g) => g.style.display !== 'none' && g.classList.contains('focus'));
+          const rects = nodes.map((g) => ({id: g.dataset.id,
+            r: g.querySelector('.ndstg-shape').getBoundingClientRect()}));
+          let hit = null;
+          for (let i = 0; i < rects.length && !hit; i++) for (let j = i + 1; j < rects.length; j++) {
+            const a = rects[i].r, b = rects[j].r;
+            if (a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom)
+              hit = [rects[i].id, rects[j].id];
+          }
+          // world-edge clipping is a world-coordinate property (the fit view pans the frame,
+          // so SVG-rect overflow is the pan, not clipping): check the shape rect against the
+          // viewport's world bounds via the inverse view transform.
+          const svg = document.querySelector('.ndstg-svg').getBoundingClientRect();
+          const vp = document.querySelector('.ndstg-viewport').getAttribute('transform');
+          const m = /translate\\(([-\\d.]+),([-\\d.]+)\\) scale\\(([-\\d.]+)\\)/.exec(vp);
+          const kv = Number(m[3]);
+          const clipped = rects.filter(({r}) => (r.left - svg.left) / kv < -0.5
+            || (r.right - svg.left) / kv > 880.5 || (r.top - svg.top) / kv < -0.5
+            || (r.bottom - svg.top) / kv > 560.5).map(({id}) => id);
+          const title = document.querySelector('.ndstg-frame-title').getBoundingClientRect();
+          const covered = nodes.filter((g) => { const r = g.querySelector('.ndstg-shape')
+              .getBoundingClientRect();
+            return r.left < title.right && title.left < r.right
+              && r.top < title.bottom && title.top < r.bottom; }).map((g) => g.dataset.id);
+          const frameIdx = [...document.querySelector('.ndstg-viewport').children]
+            .findIndex((c) => c.classList.contains('ndstg-frame'));
+          const nodeIdx = [...document.querySelector('.ndstg-viewport').children]
+            .findIndex((c) => c.classList.contains('ndstg-node'));
+          return {hit, clipped, covered, frameAfterNodes: frameIdx > nodeIdx,
+            strip: Boolean(document.querySelector('.ndstg-frame-strip')),
+            members: nodes.map((g) => g.dataset.id).sort()}; })()""")
+        assert bad["hit"] is None, (tick, bad)
+        assert bad["clipped"] == [], (tick, bad)
+        assert bad["covered"] == [], (tick, bad)
+        assert bad["frameAfterNodes"] is True and bad["strip"] is True, (tick, bad)
+    # tightened membership: funeral tick frame excludes the hall-anchored participants
+    chrome_page.eval("(() => { const r = document.querySelector('.ndstg-range'); r.value = '10'; "
+                     "r.dispatchEvent(new Event('input')); })()")
+    chrome_page.wait_for("document.querySelector('.ndstg-readout').textContent.includes('Tick 10/20')")
+    members10 = chrome_page.eval("""(() => { const d = window.freehandNdstgDemo, W = window.freehandWorkbench;
+      return W.ndstgFocusBox(d, 10, W.ndstgClusterLayout(d, 10)).members.slice().sort(); })()""")
+    assert members10 == ["ENT_GAOYANG", "ENT_HUANGQI", "ENT_QINGLING", "LOC_FUNERAL_TEAROOM"]
+    # quiet carried labels at fit zoom: a carried non-participant hides its name until focus;
+    # a carried participant keeps it. Tick 10 is rich in both (family members carried from
+    # ticks 1–6 beside the scene's participants) — pick both from the shipped data directly.
+    # The tightened frame fits above the 0.75 zoom-low threshold, so zoom out until the
+    # quiet rule (k < 0.75) is the thing under test, not the fit math.
+    chrome_page.eval("(() => { const r = document.querySelector('.ndstg-range'); r.value = '10'; "
+                     "r.dispatchEvent(new Event('input')); })()")
+    chrome_page.wait_for("document.querySelector('.ndstg-readout').textContent.includes('Tick 10/20')")
+    chrome_page.eval("new Promise((r) => setTimeout(r, 400))")
+    chrome_page.eval("[...document.querySelectorAll('.ndstg-zoomctl .btn')]"
+                     ".find(b => b.textContent === 'Fit').click()")
+    # sustained zoom-out clicks: each is a separate task so the ResizeObserver refit (which
+    # follows layout changes) cannot snap the view back to fit between synchronous clicks
+    chrome_page.wait_for("""(() => { const out = document.querySelector('.ndstg-zoomctl .btn:nth-child(1)');
+      if (document.querySelector('.ndstg-svg').classList.contains('zoom-low')) return true;
+      out.click(); return false; })()""", timeout=15)
+    quiet = chrome_page.eval("""(() => { const d = window.freehandNdstgDemo, W = window.freehandWorkbench;
+      const scene = W.ndstgSceneAt(d, 10);
+      const pick = (wantQuiet) => d.entities.find((e) => {
+        if (e.entity_type !== 'character') return false;
+        const st = W.ndstgStateAt(e, 10);
+        if (!st || st.tick === 10 || 10 > (e.lifespan_ticks?.[1] ?? Infinity)) return false;
+        const part = (scene.participant_ids || []).includes(e.entity_id);
+        return wantQuiet ? !part : part; });
+      // shipped SC_0006 has no carried participant at tick 10 (all five hold tick-10 states),
+      // so the participant control is a fresh participant: its pill name stays visible at
+      // zoom-low, proving the hide rule is scoped to quiet nodes only.
+      const partEnt = d.entities.find((e) => (scene.participant_ids || []).includes(e.entity_id)
+        && e.entity_type === 'character');
+      const info = (e) => { const g = document.querySelector(
+          `.ndstg-node[data-id="${e.entity_id}"]`);
+        const nm = g && g.querySelector('.ndstg-pill-name, .ndstg-label');
+        const cs = nm ? getComputedStyle(nm) : null;
+        return {id: e.entity_id, quietClass: g.classList.contains('quiet'),
+          display: cs ? cs.display : 'none'}; };
+      const q = pick(true);
+      return {quiet: q ? info(q) : null, part: partEnt ? info(partEnt) : null,
+        zoomLow: document.querySelector('.ndstg-svg').classList.contains('zoom-low')}; })()""")
+    assert quiet["zoomLow"] is True, quiet
+    assert quiet["quiet"] and quiet["quiet"]["quietClass"] is True and quiet["quiet"]["display"] != "block", quiet
+    assert quiet["part"] and quiet["part"]["quietClass"] is False and quiet["part"]["display"] == "block", quiet
+    # focusing the quiet node reveals its name
+    chrome_page.eval(f"document.querySelector('.ndstg-node[data-id={quiet['quiet']['id']}]').focus()")
+    revealed = chrome_page.eval(f"""(() => {{ const nm = document.querySelector(
+      '.ndstg-node[data-id="{quiet['quiet']['id']}"] .ndstg-pill-name, '
+      + '.ndstg-node[data-id="{quiet['quiet']['id']}"] .ndstg-label');
+      return nm ? getComputedStyle(nm).display : 'missing'; }})()""")
+    assert revealed == "block", (quiet, revealed)
     assert client.hub.controller(sid).agent.meta["model_calls"] == 0
     assert not chrome_page.exceptions
 
