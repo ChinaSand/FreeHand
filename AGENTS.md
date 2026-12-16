@@ -61,12 +61,16 @@ When changing `desktop/`, run `python3 ../.github/scripts/npm_audit.py`, `npm ru
 
 ## 小说图谱工程（NDSTG）
 
-- 原文在仓库外（如 `~/projects/example_novel/<书名>/contents/chapterN_content.txt`），图谱数据进仓库。
+- 原文在仓库外（约定位置见 `.freehand/skills/ndstg/SKILL.md` 参数兜底链），图谱数据进仓库。
 - 数据两形态：`src/freehand/web/ndstg-data.js`（演示）或 `ndstg_project/` 目录
   （manifest.json + registry/ + shards/，snapshots/ 不进合并）；CLI `freehand ndstg validate|eval|audit <path>` 两者通吃。
-- 改数据前必跑 `freehand ndstg validate <path>`；FAIL 不放行，WARN 逐条看。
-- 事实可溯源：每条实体/状态/边须能指到章行号；总结句禁改写原文关键动作。
-- 推测须 hedge（原文两说并存两说都记）；范围外的章细节禁回填进本弧事实。
-- tick 单调连续，禁乱序、增删或改序号语义；地点随场景迁（场景声明 spatially_unified:false 的跨地点除外）。
-- 参与者无区间内状态点是 WARN 候选（在场未变还是从未在场，人判），不是硬错。
-- 解构/修正流程见 `.freehand/skills/ndstg/SKILL.md`，命令 `/ndstg-deconstruct|fix|verify`。
+- 改数据前必跑 `freehand ndstg validate <path>`；FAIL 不放行，WARN 按 skill 判定程序逐条处置。
+- 事实可溯源：每条实体/状态/边须能指到章行号；出处 ≠ 归属（来源章节与分片归属独立判定）。
+- 推测须 hedge（疑问/推测/转述语气记推测，两说并存两说都记或标来源方）；范围外细节禁回填进本弧事实，
+  范围由参数或数据 `project.source_chapters` 声明；总结句只能转写原文已有动作，强度不得超过原文。
+- tick 单调连续，禁乱序、增删或改序号语义（除非全链同步）；地点逐 tick 按原文当前位置更新
+  `location_id`（场景显式声明 spatially_unified:false 只豁免单一主地点，不豁免逐人定位）。
+- 参与者无区间内状态点是 WARN 候选，按 skill 判定程序处置（出现未变→保留不补点；未出现→移出），
+  结论写报告不问人；rule 状态点必须锚定真实揭示行，套话/收束句不算。
+- 解构/修正流程见 `.freehand/skills/ndstg/SKILL.md`，命令 `/ndstg-deconstruct|fix|verify`；agent 自主
+  完成解构-校验-修复闭环，仅多候选无法区分或不可逆删除时问人。
