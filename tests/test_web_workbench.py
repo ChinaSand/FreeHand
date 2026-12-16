@@ -126,6 +126,26 @@ def test_atlas_is_the_ndstg_spacetime_graph(client, chrome_page):
       const t = c.querySelector('.ndstg-rail-top');
       return {colW: c.getBoundingClientRect().width, topScroll: t.scrollWidth, topClient: t.clientWidth}; })()""")
     assert narrow["colW"] >= 130 and narrow["topScroll"] <= narrow["topClient"] + 1
+    # shipped data is clean: NO red skipped note at all (provenance/partition divergence
+    # is legitimate and silent; only real defects report). Exact absence, not substring.
+    assert chrome_page.eval("document.querySelector('.ndstg-skipped')") is None
+    # forced 132px truncation: computed clipping on the header + full label on the
+    # clipped span itself (top title), even where full differs from short
+    forced = chrome_page.eval("""(() => { const c = document.querySelector('.ndstg-rail-col[data-scene=SC_0012]');
+      const t = c.querySelector('.ndstg-rail-top'); const cs = getComputedStyle(t);
+      c.style.maxWidth = '132px'; c.style.width = '132px';
+      return {overflow: cs.overflow, textOverflow: cs.textOverflow, whiteSpace: cs.whiteSpace,
+        scroll: t.scrollWidth, client: t.clientWidth, topTitle: t.title}; })()""")
+    assert forced["textOverflow"] == "ellipsis" and forced["whiteSpace"] == "nowrap" \
+        and forced["overflow"] == "hidden"
+    assert forced["client"] <= 132 and forced["scroll"] >= forced["client"]  # clipped or exact-fit
+    assert forced["topTitle"] == "Ch.9–10 第二张纸条/第三张纸条 · SC_0012"
+    # single-chapter branch: top title still non-empty; range title carries the full
+    # label because full (with title) differs from the numbers-only short form
+    assert chrome_page.eval("document.querySelector('.ndstg-rail-col[data-scene=SC_0001] .ndstg-rail-top')"
+                            ".title") == "Ch.1 穿越 · SC_0001"
+    assert chrome_page.eval("document.querySelector('.ndstg-rail-col[data-scene=SC_0001] .ndstg-rail-range')"
+                            ".title") == "Ch.1 穿越 · Scene T1-2"
     # shapes: location cards + character pills are rects, rules polygons, characters have discs
     shapes = chrome_page.eval("""
       [...document.querySelectorAll('.ndstg-node')].map((g) => {
@@ -142,7 +162,8 @@ def test_atlas_is_the_ndstg_spacetime_graph(client, chrome_page):
         title: document.querySelector('.ndstg-frame-title').textContent}; })()""")
     assert frame_geom["w"] > 100 and frame_geom["h"] > 60       # a real frame, not a degenerate rect
     assert frame_geom["tick"] == "Tick 20/20"
-    assert "SC_0012" in frame_geom["title"]
+    assert frame_geom["title"] == \
+        "Focus subgraph · Ch.9–10 第二张纸条/第三张纸条 SC_0012 · 粉红酒店三纸条与狙杀意外"
     pct0 = chrome_page.eval("parseInt(document.querySelector('.ndstg-zoom-pct').textContent)")
     assert 40 <= pct0 <= 200                                   # fitView ran at open; exact value is viewport-dependent
     chrome_page.eval("document.querySelector('.ndstg-zoomctl .btn:nth-child(3)').click()")
@@ -201,8 +222,12 @@ def test_atlas_is_the_ndstg_spacetime_graph(client, chrome_page):
     # rail column title attribute carries the full chapter label for the 132px column
     assert chrome_page.eval("document.querySelector('.ndstg-rail-col[data-scene=SC_0012] .ndstg-rail-range')"
                             ".title") == "Ch.9–10 第二张纸条/第三张纸条 · Scene T19-20"
-    # factual_summary is scene-level: same across ticks 10/11, only the tick row changes
+    # factual_summary is scene-level: same across ticks 10/11, only the tick row changes.
+    # Exact equality against the shipped SC_0006 string (not merely stability).
     summary10 = chrome_page.eval("document.querySelector('.ndstg-state-summary').textContent")
+    assert summary10 == ("遗体告别会后，青灵在茶水间坦白双重人格（次人格青翎）、人兽比例为1:10000"
+                         "（10000个兽中才有1个人）、兽只杀觉醒者的规则，并以刀片抵喉自证；话音未落黄警官推门问"
+                         "“你们说的兽，是什么？”，高阳以游戏搪塞，黄警官接水试探后含笑离去，青灵提议先灭口。")
     tick10 = chrome_page.eval("document.querySelector('.ndstg-state-tick').textContent")
     assert tick10.startswith("Tick 10 · ")
     chrome_page.eval("(() => { const r = document.querySelector('.ndstg-range'); r.value = '11'; "
@@ -222,8 +247,9 @@ def test_atlas_is_the_ndstg_spacetime_graph(client, chrome_page):
     chrome_page.wait_for("document.querySelector('.ndstg-readout').textContent.includes('Tick 3/20')")
     meta2 = chrome_page.eval("document.querySelector('.ndstg-state-meta').textContent")
     assert "Across places" in meta2 and "Continuous time" in meta2
-    skipped_note = chrome_page.eval("document.querySelector('.ndstg-skipped')?.textContent || ''")
-    assert "source_chapters" in skipped_note      # mismatches noted, not silent
+    # provenance/partition divergence (SC_0003/0006/0010) is legitimate: still no
+    # skipped note on shipped data — source_chapters displays silently.
+    assert chrome_page.eval("document.querySelector('.ndstg-skipped')") is None
     chrome_page.eval("document.querySelector('.ndstg-rail-col[data-scene=SC_0006]').click()")
     chrome_page.wait_for("document.querySelector('.ndstg-readout').textContent.includes('Tick 10/20')")
     assert chrome_page.eval("document.querySelector('.ndstg-rail-col.on').dataset.scene") == "SC_0006"

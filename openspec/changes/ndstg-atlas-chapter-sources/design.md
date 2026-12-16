@@ -15,14 +15,22 @@ has a zero diff.
 
 `ndstgSceneChapters(project, scene)` maps `scene.source_chapters` numbers to
 chapter objects, de-duplicated and sorted ascending; numbers with no matching
-chapter object are dropped. Only when `source_chapters` is absent/empty does
-it fall back to chapters whose `scene_ids` include the scene (sorted by number).
-`source_chapters` wins because it is the scene-side declaration of the arc the
-scene was extracted from; `scene_ids` mismatches are data quirks to surface,
-not to silently override. The panel cross-checks both directions once at mount
-and appends mismatches (`SC_0003（来源章节以 source_chapters 为准：CH_0003、CH_0004）`)
-to the existing skipped list — the same note row that already reports invalid
-ranges and missing endpoints.
+chapter object are dropped. Only when no valid source numbers remain does it
+fall back to chapters whose `scene_ids` include the scene (sorted by number);
+unknown numbers yield no chapters.
+
+`source_chapters` is provenance (which chapters the scene was extracted from);
+`chapter.scene_ids` is a tick-containment partition. They legitimately diverge
+— in shipped data the source is a superset for SC_0003/0006/0010 — so the
+divergence is displayed silently: no cross-check, no mismatch note, and no
+union (a membership-only chapter is partition trivia, not provenance).
+`source_chapters` is silently authoritative. What *is* reported, once at mount
+in the existing skipped list, are bad values: raw `source_chapters` entries
+that are non-integer, ≤0, or have no chapter object; scenes resolving to no
+chapters (distinguishing "no linkage in data" from partition-only); orphan
+chapters; invalid chapter `tick_range` — the same note row that already
+reports invalid scene ranges, missing endpoints, missing `factual_summary`,
+and non-boolean unity fields.
 
 ## Labels (`ndstgChapterLabel`)
 
@@ -46,8 +54,10 @@ en mode).
 ## Chapter tick ranges: per-chapter listing
 
 Meta lists each source chapter's own range next to its label
-(`Ch.5 T9-11 · Ch.6 T12-13`); the scene's range exists only in the rail's
-range row and the readout. Per-chapter listing was chosen over a merged union
+(`Ch.5 T9-11 · Ch.6 T12-13`); the scene's own range appears in the rail's
+range row (visible text) and its `title` tooltip. The transport readout
+shows only `SCENE · Tick n/total` — neither range. Per-chapter listing was
+chosen over a merged union
 labelled "章范围重叠": the ranges genuinely differ (CH_0009 `T18-20` vs
 CH_0010 `T19-20` for SC_0012 `T19-20`), and a union would look exactly like a
 scene range. Labelling each range with its chapter keeps the two scales
@@ -78,7 +88,9 @@ bucket rather than being guessed at.
 
 ## `ndstgFocusBox` compatibility
 
-`ndstgFocusBox` returns `chapters: ndstgSceneChapters(...)` and keeps
+`ndstgFocusBox` resolves chapters through the same source-first helper
+(it previously picked the first chapter whose `scene_ids` contained the
+scene) and returns `chapters: ndstgSceneChapters(...)`, keeping
 `chapter: chapters[0] ?? null`. The frame-title caller reads `chapters`
 (falling back to `[chapter]` for any older box shape); the existing test
 asserting `chapter === CH_0009` at tick 20 still passes, and a new assertion
@@ -88,8 +100,10 @@ pins `chapters === [CH_0009, CH_0010]`.
 
 The narrowest surface is the 132px rail column. The header shows number-only
 labels (`SC_0012 · Ch.9–10` ≈ 18 mono chars ≈ 120px at 11px) with ellipsis
-clipping as backstop; the range row's `title` attribute carries the full
-label with titles, and the state-block meta repeats it in full. Mount order
+clipping as backstop; the clipped header span itself carries the full label
+with titles in its `title` attribute whenever the label is non-empty, the
+range row repeats it (tooltip) when full differs from short, and the
+state-block meta shows it in full. Mount order
 (transport + graph in the first screenful) is untouched — this change adds
 text inside existing rows, not new rows above the graph.
 

@@ -7,7 +7,7 @@ belong to two chapters (`scene.source_chapters`, e.g. SC_0012 ∈ CH_0009+CH_001
 The panel only ever resolved the *first* chapter containing a scene — the rail
 header and the focus-frame title both used `chapters.find(...)` — so CH_0010
 《第三张纸条》 never appeared anywhere and the 12 rail columns read as one
-chapter per scene. Three more shipped fields were invisible: `chapter.title`,
+chapter per scene. Four more shipped fields were invisible: `chapter.title`,
 `scene.factual_summary` (the state block showed only `tick.summary`),
 `scene.spatially_unified` / `scene.temporally_continuous` (top-level booleans),
 and `chapter.tick_range`.
@@ -16,8 +16,11 @@ and `chapter.tick_range`.
 
 - **All source chapters shown**: a new pure helper `ndstgSceneChapters(project,
   scene)` returns the scene's chapters ordered by chapter number, with
-  `scene.source_chapters` (numbers) authoritative and `chapter.scene_ids` as
-  the fallback when `source_chapters` is absent. The rail header, focus-frame
+  `scene.source_chapters` (numbers) silently authoritative; `chapter.scene_ids`
+  is the fallback only when no valid source numbers remain (unknown numbers
+  yield no chapters and are reported in the skipped list). `chapter.scene_ids`
+  is a tick-containment partition that legitimately diverges from provenance,
+  so no union is shown. The rail header, focus-frame
   title and state-block meta all use it, sharing one label helper
   `ndstgChapterLabel(list, withTitles)`: single chapter `Ch.5 身份暴露` /
   `第5章 身份暴露`; contiguous multi-chapter `Ch.5–6 身份暴露/灭口` /
@@ -37,13 +40,16 @@ and `chapter.tick_range`.
   scene, ~100 chars); the per-tick line drops to a secondary row prefixed
   `Tick N · …`. With no scene at the cursor only the tick line shows.
 - **Spacetime-unity markers**: `ndstgSpacetimeLabel(scene)` maps the top-level
-  booleans to short chips in the meta line — true → `One place` / `Continuous
+  booleans to short meta-line segments — true → `One place` / `Continuous
   time` （同一地点/时间连续）, false → `Across places` / `Time break`
   （跨地点/时间断层）, missing → segment omitted (back-compatible).
-- **Mismatch surfacing**: where `source_chapters` and `chapter.scene_ids`
-  disagree (SC_0003, SC_0006, SC_0010 in the shipped data), the panel appends
-  a note to its existing skipped list naming the scene and stating that
-  `source_chapters` wins. Data itself is untouched.
+- **Bad linkage values reported, divergence silent**: provenance/partition
+  divergence (SC_0003, SC_0006, SC_0010) shows no note. Instead, a mount-time
+  pass reports genuinely invalid values once in the skipped list: raw
+  `source_chapters` entries that are non-integer, ≤0, or have no chapter
+  object; scenes resolving to no chapters; orphan chapters; invalid chapter
+  `tick_range`; missing `factual_summary`; non-boolean unity fields.
+  Data itself is untouched.
 - **Rail overflow guard**: the 132px rail header now clips with ellipsis
   (full text already in the range row's `title`); mount order (transport +
   graph first) is unchanged.
@@ -68,7 +74,7 @@ archiving this change.
 - `src/freehand/web/workbench.js`: three new pure helpers
   (`ndstgSceneChapters`, `ndstgChapterLabel`, `ndstgSpacetimeLabel`) exported
   for tests; rail header + frame title + state block switched to them;
-  skipped-note cross-check; mount order unchanged.
+  mount-time bad-value validation in the skipped list; mount order unchanged.
 - `src/freehand/web/panels.css`: `.ndstg-rail-top` ellipsis; `.ndstg-state-tick`
   row style.
 - `tests/test_ndstg_panel.py`: Node direct-call tests for the new helpers and

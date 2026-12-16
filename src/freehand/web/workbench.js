@@ -529,40 +529,59 @@
   }
   const ndstgValidRange = (r) => Array.isArray(r) && r.length === 2
     && Number.isFinite(r[0]) && Number.isFinite(r[1]) && r[0] <= r[1];
-  // A scene can span several chapters: scene.source_chapters (numbers) is authoritative;
-  // chapter.scene_ids is only the fallback when source_chapters is absent. The panel
-  // cross-checks both directions and notes mismatches in its skipped list.
+  // A scene can span several chapters. scene.source_chapters (provenance numbers) is
+  // silently authoritative: chapter.scene_ids is a tick-containment partition that can
+  // legitimately diverge from provenance (source is a superset in the shipped data), so
+  // membership-only chapters are not shown either. scene_ids membership is only the
+  // fallback when no valid source numbers remain; unknown numbers yield no chapters
+  // (the mount-time validation reports the bad values in the skipped list).
   const ndstgChapterNo = (c) => {
+    if (c && Number.isFinite(c.source_chapter) && c.source_chapter > 0) return c.source_chapter;
     const n = Number(String(c?.chapter_id ?? "").replace(/\D/g, ""));
     return Number.isFinite(n) && n > 0 ? n : NaN;
   };
   function ndstgSceneChapters(project, scene) {
     if (!project || !scene) return [];
+    const chapters = (Array.isArray(project.chapters) ? project.chapters : []).filter(Boolean);
     const byNo = new Map();
-    for (const c of project.chapters || []) {
+    for (const c of chapters) {
       const n = ndstgChapterNo(c);
       if (Number.isFinite(n) && !byNo.has(n)) byNo.set(n, c);
     }
-    const src = (scene.source_chapters || [])
-      .map(Number).filter((n) => Number.isFinite(n) && n > 0);
+    const rawSrc = Array.isArray(scene.source_chapters) ? scene.source_chapters : [];
+    const src = rawSrc.map(Number).filter((n) => Number.isInteger(n) && n > 0);
     if (src.length) return [...new Set(src)].sort((a, b) => a - b)
       .map((n) => byNo.get(n)).filter(Boolean);
-    return (project.chapters || []).filter((c) => (c.scene_ids || []).includes(scene.scene_id))
+    return chapters.filter((c) => Array.isArray(c?.scene_ids) && c.scene_ids.includes(scene.scene_id))
       .sort((a, b) => (ndstgChapterNo(a) || Infinity) - (ndstgChapterNo(b) || Infinity));
   }
   // Chapter label for rail/frame/meta: "Ch.5 身份暴露" / "Ch.9–10 第二张纸条/第三张纸条"
   // (zh: 第5章… / 第9–10章…). Titles stay in the book's Chinese in en mode (no translations
   // are invented). withTitles=false gives the numbers-only short form for the narrow rail.
+  // Input is sorted defensively by chapter number; summaries sort unnumbered entries (by
+  // title, so a numberless chapter like CH_A still shows its title under the numbers).
   function ndstgChapterLabel(list, withTitles = true) {
-    const cs = list || [];
+    const cs = (Array.isArray(list) ? list : []).filter(Boolean);
     if (!cs.length) return "";
-    const nums = cs.map(ndstgChapterNo).filter(Number.isFinite);
+    const numOf = (c) => ndstgChapterNo(c);
+    const titleOf = (c) => (typeof c?.title === "string" && c.title ? c.title : null);
+    const numbered = cs.filter((c) => Number.isFinite(numOf(c)))
+      .sort((a, b) => numOf(a) - numOf(b));
+    const unnumbered = cs.filter((c) => !Number.isFinite(numOf(c)));
+    if (!numbered.length) {
+      // Numberless chapter(s): title only — never invent a number by digit-stripping.
+      return withTitles ? unnumbered.map(titleOf).filter(Boolean).join("/") : "";
+    }
+    const nums = numbered.map(numOf);
     const contiguous = nums.length > 1 && nums.every((n, i) => i === 0 || n === nums[i - 1] + 1);
     const numPart = contiguous
       ? tr(`Ch.${nums[0]}–${nums[nums.length - 1]}`, `第${nums[0]}–${nums[nums.length - 1]}章`)
       : tr(nums.map((n) => `Ch.${n}`).join(", "), nums.map((n) => `第${n}章`).join("、"));
-    if (!withTitles || !nums.length) return numPart;
-    const ts = cs.map((c) => c.title).filter(Boolean).join("/");
+    if (!withTitles) return numPart;
+    // Titles stay paired with their own chapter: join numbered titles in chapter order,
+    // then any unnumbered titles — never a bare list that could misattribute them.
+    const ts = [...numbered.map(titleOf).filter(Boolean),
+      ...unnumbered.map(titleOf).filter(Boolean)].join("/");
     return ts ? `${numPart} ${ts}` : numPart;
   }
   // Spacetime-unity markers from the scene's top-level booleans: true reads as unified,
@@ -1392,6 +1411,9 @@
         const fullLabel = ndstgChapterLabel(sceneChs, true);
         const top = el("span", "ndstg-rail-top",
           `${sc.scene_id}${shortLabel ? ` · ${shortLabel}` : ""}`);
+        // The clipped span itself carries the full label so hover recovers truncated
+        // text whenever there is any chapter label at all (even numbers-only).
+        if (fullLabel) top.title = `${fullLabel} · ${sc.scene_id}`;
         const range = el("span", "ndstg-rail-range", `T${sc.tick_range[0]}-${sc.tick_range[1]}`);
         if (fullLabel && fullLabel !== shortLabel) range.title =
           `${fullLabel} · ${tr("Scene", "场景")} T${sc.tick_range[0]}-${sc.tick_range[1]}`;
@@ -1410,7 +1432,7 @@
         rail.append(col);
         railCols.set(sc.scene_id, { col, head });
       }
-      // merged current-state block: scene title + meta line + tick summary + participant chips
+      // merged current-state block: scene title + meta line + factual_summary + tick row + participant chips
       const stateBlock = el("div", "ndstg-state");
       const stateTitle = el("h4", "ndstg-state-title");
       const stateMeta = el("p", "ndstg-state-meta");
@@ -1554,8 +1576,9 @@
           frameTitle.setAttribute("x", box.x + 12);
           frameTitle.setAttribute("y", Math.max(14, box.y - 8));
           const sName = box.scene.title || box.scene.scene_id;
-          frameTitle.textContent = tr(`Focus subgraph · ${chapLabel} ${box.scene.scene_id} · ${sName}`,
-            `焦点子图 · ${chapLabel} ${box.scene.scene_id} · ${sName}`);
+          const chapPart = chapLabel ? `${chapLabel} ` : "";
+          frameTitle.textContent = tr(`Focus subgraph · ${chapPart}${box.scene.scene_id} · ${sName}`,
+            `焦点子图 · ${chapPart}${box.scene.scene_id} · ${sName}`);
           frameTick.setAttribute("x", box.x + box.w - 12);
           frameTick.setAttribute("y", Math.max(14, box.y - 8));
           frameTick.textContent = `Tick ${cursor}/${maxTick}`;
@@ -1687,8 +1710,10 @@
           stateMeta.textContent = [chapLabel, chapRanges, unity, nt.expression, nt.time_relation, nt.time_flow,
             `${tr("Primary location", "主地点")}: ${nameOf(sceneNow.primary_location_id)}`]
             .filter(Boolean).join(" · ");
-          // Scene-level factual_summary is the main text; the tick line stays one short row.
-          stateSummary.textContent = sceneNow.factual_summary || "";
+          // Scene-level factual_summary is the main text; the tick summary stays one
+          // secondary paragraph below it.
+          stateSummary.textContent = typeof sceneNow.factual_summary === "string"
+            ? sceneNow.factual_summary : "";
           stateTick.textContent = tickRec?.summary ? `Tick ${cursor} · ${tickRec.summary}` : "";
           stateParts.replaceChildren(...(sceneNow.participant_ids || []).map((pid) => {
             const chip = el("button", "ndstg-part-chip");
@@ -1734,13 +1759,53 @@
       }
       for (const e of project.entities) for (const st of e.state_timeline || [])
         if (!Number.isFinite(st.tick)) skipped.push(`${e.entity_id}（状态点 tick 无效）`);
-      // scene.source_chapters wins over chapter.scene_ids; note any two-way mismatch.
+      // Mount-time validation, one pass: bad linkage values are reported once here so
+      // the rail/state/focus surfaces never triple-report. source_chapters stays
+      // silently authoritative over chapter.scene_ids (provenance vs tick partition).
+      const chapterByNo = new Map();
+      for (const c of chapters.filter(Boolean)) {
+        const n = ndstgChapterNo(c);
+        if (Number.isFinite(n) && !chapterByNo.has(n)) chapterByNo.set(n, c);
+      }
       for (const sc of scenes) {
-        const bySource = ndstgSceneChapters(project, sc).map((c) => c.chapter_id);
-        const byIds = chapters.filter((c) => (c.scene_ids || []).includes(sc.scene_id))
-          .map((c) => c.chapter_id);
-        if (JSON.stringify(bySource) !== JSON.stringify(byIds))
-          skipped.push(`${sc.scene_id}（来源章节以 source_chapters 为准：${bySource.join("、") || "无"}）`);
+        const rawSrc = Array.isArray(sc.source_chapters) ? sc.source_chapters : null;
+        const badSrc = rawSrc ? rawSrc.filter((v) => !(Number.isInteger(Number(v)) && Number(v) > 0
+          && chapterByNo.has(Number(v)))) : [];
+        if (badSrc.length)
+          skipped.push(tr(`${sc.scene_id} (invalid source_chapters: ${badSrc.join(", ")})`,
+            `${sc.scene_id}（source_chapters 无效值：${badSrc.join("、")}）`));
+        const resolved = ndstgSceneChapters(project, sc);
+        if (!resolved.length) {
+          const inPartition = chapters.some((c) => c && Array.isArray(c.scene_ids)
+            && c.scene_ids.includes(sc.scene_id));
+          skipped.push(tr(`${sc.scene_id} (no chapters resolved${rawSrc && rawSrc.length
+            ? " from source_chapters" : inPartition ? " (in chapter partition only)" : ""})`,
+            `${sc.scene_id}（无章节可解析${rawSrc && rawSrc.length
+              ? "（source_chapters 无对应章节）" : inPartition ? "（仅出现在章节 scene_ids 分区中）" : "（数据无章节关联）"}）`));
+        }
+        // factual_summary guard: a non-string or empty summary would leave a blank
+        // paragraph in the state block; note it once here instead of silently.
+        if (typeof sc.factual_summary !== "string" || !sc.factual_summary.trim())
+          skipped.push(tr(`${sc.scene_id} (no factual_summary)`, `${sc.scene_id}（无 factual_summary）`));
+        // Unity fields: strict booleans only; a present non-boolean is a data defect,
+        // while a missing field simply omits the segment (back-compatible).
+        for (const field of ["spatially_unified", "temporally_continuous"]) {
+          const v = sc[field];
+          if (v !== undefined && v !== true && v !== false)
+            skipped.push(tr(`${sc.scene_id} (${field} is not a boolean: ${String(v)})`,
+              `${sc.scene_id}（${field} 非布尔值：${String(v)}）`));
+        }
+      }
+      for (const c of chapters.filter(Boolean)) {
+        const cid = c.chapter_id || `Ch.${ndstgChapterNo(c) || "?"}`;
+        if (!ndstgValidRange(c.tick_range))
+          skipped.push(tr(`${cid} (invalid tick_range)`, `${cid}（tick_range 无效）`));
+        const referenced = scenes.some((s) => Array.isArray(s.source_chapters)
+          && s.source_chapters.map(Number).includes(ndstgChapterNo(c)));
+        const partitioned = Array.isArray(c.scene_ids) && c.scene_ids.length > 0;
+        if (!partitioned && !referenced)
+          skipped.push(tr(`${cid} (orphan chapter: empty partition, unreferenced by scenes)`,
+            `${cid}（孤立章节：scene_ids 为空且无场景引用）`));
       }
       body.append(source, controls, graphWrap, legend, rail, stateBlock, detail, listWrap);
       if (skipped.length) graphWrap.after(el("p", "ndstg-skipped",

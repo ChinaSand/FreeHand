@@ -7,9 +7,14 @@
 Navigation SHALL be expressed by the scene rail (columns carry every source
 chapter's number), the transport prev/next buttons and the focus-frame title —
 not by a flat chapter list. A scene's source chapters SHALL resolve from
-`scene.source_chapters` (authoritative; `chapter.scene_ids` is the fallback
-when `source_chapters` is absent), sorted by chapter number; two-way mismatches
-between the two SHALL be named in the skipped note. Selecting a scene SHALL
+`scene.source_chapters` (silently authoritative provenance; `chapter.scene_ids`
+is a tick-containment partition and its divergence from provenance SHALL be
+displayed silently — no mismatch note, no union), falling back to
+`chapter.scene_ids` membership only when no valid source numbers remain
+(unknown numbers yield no chapters). Invalid raw `source_chapters` values
+(non-integer, ≤0, or without a chapter object), scenes resolving to no
+chapters, orphan chapters, and invalid chapter `tick_range` SHALL be named
+once in the mount-time skipped note. Selecting a scene SHALL
 bound the tick cursor to that scene's `tick_range` at the scene start. The
 merged state block SHALL show the scene title, chapter label(s) with titles,
 each source chapter's own `tick_range` (labelled by chapter, never presented
@@ -25,15 +30,15 @@ which persist once appeared (see the sandbox requirement).
 
 #### Scenario: Scene selected
 - **WHEN** the person selects scene SC_0006 （殡仪馆茶水间摊牌， ticks 10–11)
-- **THEN** the cursor sits at tick 10 and cannot leave ticks 10–11 by dragging or playing, the readout names the scene and its narrative-time expression, and the non-faded edges are exactly those with a state at or before tick 10 whose endpoints are both alive (EDGE_INT_003/004/005/007); 李薇薇 (dead at tick 5) renders faded
+- **THEN** the cursor sits at tick 10 and cannot leave ticks 10–11 by dragging or playing, the readout names the scene (`SC_0006 · Tick 10/20`) and the meta line shows its narrative-time expression, and the non-faded edges are exactly those with a state at or before tick 10 whose endpoints are both alive (EDGE_INT_003/004/005/007); 李薇薇 (dead at tick 5) renders faded
 
 #### Scenario: Chapter listing
 - **WHEN** the panel is opened
-- **THEN** all 10 chapters (CH_0001–CH_0010) and their scenes are listed with titles (in the rail, by chapter number)
+- **THEN** the rail lists 12 scene columns (one per scene), each header carrying its source chapter number(s) (range form when contiguous); chapter titles appear in the state-block meta, the focus-frame title and the header tooltip — there is no flat chapter list
 
 #### Scenario: Multi-chapter scene names every source chapter
 - **WHEN** the cursor is inside SC_0012 (source_chapters [9,10])
-- **THEN** the rail header reads `SC_0012 · Ch.9–10`, the focus-frame title names 第9–10章 (or Ch.9–10 in English), the state-block meta contains CH_0010's title 第三张纸条， and the skipped note names any scene whose `source_chapters` and `scene_ids` linkages disagree (SC_0003/SC_0006/SC_0010 in shipped data)
+- **THEN** the rail header reads `SC_0012 · Ch.9–10`, the focus-frame title names 第9–10章 (or Ch.9–10 in English), the state-block meta contains CH_0010's title 第三张纸条， and no skipped note reports the provenance/partition divergence (SC_0003/SC_0006/SC_0010 are clean on shipped data)
 
 #### Scenario: Factual summary is scene-stable, tick line follows the cursor
 - **WHEN** the cursor moves between ticks 10 and 11 (both inside SC_0006)
@@ -80,7 +85,8 @@ location 92×34, character 76×24, rule 24×28) plus 16px padding; edge geometry
 is not included in the box. The frame SHALL carry a title naming all of the
 scene's source chapters (range form for contiguous numbers, titles joined by
 `/`), scene short id and scene title ("焦点子图 · 第X–Y章 SNN · 场景名" or its
-English equivalent "Ch.X–Y"), a mono "Tick n/total" chip, and a 2px progress bar
+English equivalent "Focus subgraph · Ch.X–Y SNN · Scene name"), a mono
+"Tick n/total" chip, and a 2px progress bar
 showing tick-in-scene progress. `ndstgFocusBox` SHALL return the full list as
 `chapters` while keeping `chapter` as the first source chapter for existing
 callers. Progress SHALL be `(tick − start) / (end − start)` clamped [0,1]
@@ -99,8 +105,9 @@ without overflowing it.
 
 A horizontally scrolling scene rail SHALL list every scene as a column
 (minmax 132px): scene cell (scene id + every source chapter's number — range
-form when contiguous — tick range "T{a}-{b}" + truncated title; the range row's
-`title` attribute carries the full chapter label with titles) and location cell
+form when contiguous — tick range "T{a}-{b}" + truncated title; the scene-id
+header span carries the full chapter label with titles in its `title`
+attribute whenever the label is non-empty) and location cell
 (primary location with colour dot). The header SHALL clip inside the 132px
 column (ellipsis) rather than overflow it. The current scene's column SHALL be
 highlighted with a vertical playhead at tick-in-scene progress; clicking a
@@ -114,4 +121,4 @@ No separate chapter button list SHALL be rendered.
 
 #### Scenario: Rail header shows all source chapters without overflow
 - **WHEN** the panel renders at drawer width
-- **THEN** the SC_0012 header reads `SC_0012 · Ch.9–10` inside its 132px column (text clipped, not overflowing), and its range row title is `Ch.9–10 第二张纸条/第三张纸条 · Scene T19-20`
+- **THEN** the SC_0012 header reads `SC_0012 · Ch.9–10` inside its 132px column (text clipped, not overflowing), its header span title is `Ch.9–10 第二张纸条/第三张纸条 · SC_0012`, and its range row title is `Ch.9–10 第二张纸条/第三张纸条 · Scene T19-20`
