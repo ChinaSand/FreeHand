@@ -558,8 +558,8 @@
   // Chapter label for rail/frame/meta: "Ch.5 身份暴露" / "Ch.9–10 第二张纸条/第三张纸条"
   // (zh: 第5章… / 第9–10章…). Titles stay in the book's Chinese in en mode (no translations
   // are invented). withTitles=false gives the numbers-only short form for the narrow rail.
-  // Input is sorted defensively by chapter number; summaries sort unnumbered entries (by
-  // title, so a numberless chapter like CH_A still shows its title under the numbers).
+  // Input is sorted defensively by chapter number (unnumbered keep input order), so a
+  // numberless chapter like CH_A still shows its title under the numbers.
   function ndstgChapterLabel(list, withTitles = true) {
     const cs = (Array.isArray(list) ? list : []).filter(Boolean);
     if (!cs.length) return "";

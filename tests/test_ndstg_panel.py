@@ -400,7 +400,8 @@ def test_shipped_scene_chapters_helper(tmp_path):
     assert got["unityFF"] == "Across places · Time break"
     assert got["unityMissing"] == "" and got["unityNull"] == ""
     assert got["unitySuOnly"] == "One place" and got["unityTcOnly"] == "Time break"
-    assert got["unityNonBool1"] == "" and got["unityNonBool0"] == ""   # present non-boolean: silent here, noted at mount
+    # present non-boolean unity: silent here, noted at mount
+    assert got["unityNonBool1"] == "" and got["unityNonBool0"] == ""
     assert got["unitySC1"] == "One place · Time break"        # SC_0001: su=true, tc=false
     assert got["unitySC2"] == "Across places · Continuous time"  # SC_0002: su=false, tc=true
     # malformed types: no throw, sane fallbacks
