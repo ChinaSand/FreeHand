@@ -329,7 +329,6 @@ def _recognized_payload(acc: dict[str, Any]) -> bool:
 
 
 def _finish(acc: dict[str, Any]) -> dict[str, Any]:
-    acc.pop("_loader_notes", None) if False else None
     return acc
 
 
@@ -622,8 +621,14 @@ def validate_project(project: dict[str, Any]) -> list[dict[str, Any]]:
         ran.update({"NDSTG_LIFESPAN", "NDSTG_VIZ"})
 
     # --- state points: tick record, scene, location, viz, drift ---
+    # Honest PASS: STATE_TICK verifies only against tick records, DRIFT only
+    # against scenes; without those companions they are not-run, not PASS.
     if entities_idx:
-        ran.update({"NDSTG_STATE_TICK", "NDSTG_STATE_LOCATION", "NDSTG_STATE_SCENE", "NDSTG_LOCATION_DRIFT"})
+        ran.update({"NDSTG_STATE_LOCATION", "NDSTG_STATE_SCENE"})
+        if tick_set:
+            ran.add("NDSTG_STATE_TICK")
+        if scene_by_id:
+            ran.add("NDSTG_LOCATION_DRIFT")
     for eid, tl in timelines.items():
         for _sidx, state in tl:
             tick = state.get("tick")
@@ -1149,19 +1154,24 @@ def parse_chapters_spec(spec: str) -> tuple[Path, int, int]:
 
 
 def _read_chapters(directory: Path, lo: int, hi: int) -> tuple[dict[int, list[str]], dict[str, Any]]:
-    """Strict UTF-8 chapter reads. Per-file failures (decode error, vanished
-    between stat and read) land in `errors`, never silently counted read."""
+    """Strict UTF-8 chapter reads, bounded by files actually present:
+    iterate present ∩ [lo, hi] only, count missing arithmetically, and
+    enumerate missing numbers by walking gaps between consecutive present
+    chapters (capped) — a 1-10**8 range finishes immediately. Per-file
+    failures (decode error, vanished between stat and read) land in
+    `errors`, never silently counted read."""
     texts: dict[int, list[str]] = {}
     errors: list[dict[str, Any]] = []
+    enumerated: list[int] = []
+    missing_count = 0
     if hi >= lo:
         present: set[int] = set()
         for f in directory.glob("chapter*_content.txt") if directory.is_dir() else []:
             m = re.match(r"chapter(\d+)_content\.txt$", f.name)
             if m:
                 present.add(int(m.group(1)))
-        for num in range(lo, hi + 1):
-            if num not in present:
-                continue
+        in_range = sorted(n for n in present if lo <= n <= hi)
+        for num in in_range:
             f = directory / f"chapter{num}_content.txt"
             try:
                 texts[num] = f.read_text(encoding="utf-8").splitlines()
@@ -1169,11 +1179,23 @@ def _read_chapters(directory: Path, lo: int, hi: int) -> tuple[dict[int, list[st
                 errors.append({"chapter": num, "error": f"not valid UTF-8 ({exc})"})
             except OSError as exc:
                 errors.append({"chapter": num, "error": str(exc)})
-    missing_count = (hi - lo + 1) - len(texts) - len(errors) if hi >= lo else 0
-    enumerated = []
-    for num in range(lo, hi + 1):
-        if num not in texts and all(e["chapter"] != num for e in errors) and len(enumerated) < AUDIT_RANGE_ENUM_CAP:
-            enumerated.append(num)
+        error_chapters = {e["chapter"] for e in errors}
+        missing_count = (hi - lo + 1) - len(texts) - len(error_chapters)
+        # Enumerate by gaps: [lo, first) then between consecutive present
+        # numbers, then (last, hi] — stopping at the cap, O(present + cap).
+        cursor = lo
+        for num in in_range + [hi + 1]:
+            gap_start = cursor
+            gap_end = num - 1
+            for candidate in range(gap_start, gap_end + 1):
+                if candidate in error_chapters:
+                    continue
+                enumerated.append(candidate)
+                if len(enumerated) >= AUDIT_RANGE_ENUM_CAP:
+                    break
+            if len(enumerated) >= AUDIT_RANGE_ENUM_CAP:
+                break
+            cursor = num + 1
     info: dict[str, Any] = {"errors": errors, "missing_count": max(missing_count, 0),
                             "missing_chapters": enumerated}
     return texts, info

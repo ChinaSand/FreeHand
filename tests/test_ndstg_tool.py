@@ -549,6 +549,23 @@ def test_validate_empty_project_claims_no_vacuous_pass():
     assert "NDSTG_SCENE_PARTITION" in payload["failed_checks"]
 
 
+def test_validate_entities_only_state_checks_not_run():
+    # Entities exist but no ticks/scenes: STATE_TICK and LOCATION_DRIFT verify
+    # nothing and must be not-run, never vacuous PASS.
+    only = {"entities": [{"entity_id": "E1", "entity_type": "character", "aliases": [],
+                          "lifespan_ticks": [1, 1], "viz_base": {},
+                          "state_timeline": [{"tick": 1, "scene_id": "S?",
+                                              "location_id": "L?",
+                                              "viz_state": {"color": "#111111"}}]}]}
+    out = io.StringIO()
+    ndstg.cmd_validate(_write(only), True, out)
+    payload = json.loads(out.getvalue())
+    assert "NDSTG_STATE_TICK" not in payload["passed_checks"]
+    assert "NDSTG_LOCATION_DRIFT" not in payload["passed_checks"]
+    assert "NDSTG_STATE_TICK" in payload["not_run_checks"]
+    assert "NDSTG_LOCATION_DRIFT" in payload["not_run_checks"]
+
+
 # --- eval -------------------------------------------------------------------
 
 def test_eval_slice_on_shipped_data(demo):
@@ -746,6 +763,22 @@ def test_audit_bad_range_is_usage_error():
     assert ndstg.cmd_audit("x.js", ":1-3", None, False, io.StringIO()) == 2
     assert ndstg.cmd_audit("x.js", "contents:0-0", None, False, io.StringIO()) == 2
     assert ndstg.cmd_audit("x.js", "contents:0", None, False, io.StringIO()) == 2
+
+
+def test_audit_huge_range_finishes_fast(chapters_dir, tmp_path):
+    # Regression: explicit 1-10**8 must not iterate the range (text + JSON).
+    f = tmp_path / "p.json"
+    f.write_text(json.dumps(_minimal_project()), encoding="utf-8")
+    for as_json in (False, True):
+        out = io.StringIO()
+        start = time.time()
+        assert ndstg.cmd_audit(str(f), f"{chapters_dir}:1-100000000", None, as_json, out) == 0
+        assert time.time() - start < 2
+    payload = json.loads(out.getvalue())
+    assert payload["files_read"] == [1, 2]
+    assert payload["missing_count"] == 10 ** 8 - 2
+    assert len(payload["missing_chapters"]) == ndstg.AUDIT_RANGE_ENUM_CAP
+    assert payload["missing_chapters"][:3] == [3, 4, 5]
 
 
 def test_audit_is_read_only(chapters_dir, tmp_path):

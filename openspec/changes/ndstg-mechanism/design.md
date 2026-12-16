@@ -182,16 +182,18 @@ removable without touching the others.
 
 ## Hooks (PR description only)
 
-`~/.freehand/config.json` hooks receive a JSON event on stdin (`command`,
-`cwd`, …) and run via shell — **observational hooks discard stdout**: nothing
-a `post_bash`/`post_turn` hook prints reaches the model or the transcript.
-The PR body therefore carries a snippet whose hooks write explicitly to a
+`~/.freehand/config.json` hooks receive a JSON event on stdin (`command`
+only on `pre_bash`/`post_bash`; `post_turn` carries `session/cwd/status/
+elapsed_s` with no command, so a path-matching `post_turn` entry can never
+fire) and run via shell — **observational hooks discard stdout**: nothing a
+`post_bash` hook prints reaches the model or the transcript. The PR body
+therefore carries a snippet whose `post_bash` hook writes explicitly to a
 user log file (`~/.freehand/ndstg-validate.log`, append, with exit code and
-stderr tail, inner `timeout`), plus the `pre_bash` hard-block variant as the
-only form that surfaces (blocking returns the hook's stderr/stdout to the
-model as the refusal reason). Nothing here is written to any user config by
-this change, and hooks cannot be committed to the repo (`hooks.py` reads user
-config only, by design).
+stderr tail, inner `timeout`), plus a modified `pre_bash` blocking variant
+(stderr refusal + non-zero exit, since `hooks.py` blocks only on non-zero)
+as the only form that surfaces. Nothing here is written to any user config
+by this change, and hooks cannot be committed to the repo (`hooks.py` reads
+user config only, by design).
 
 ## Known limitations
 
