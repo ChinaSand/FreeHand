@@ -116,6 +116,16 @@ def test_atlas_is_the_ndstg_spacetime_graph(client, chrome_page):
     readout = chrome_page.eval("document.querySelector('.ndstg-readout').textContent")
     assert readout == "SC_0012 · Tick 20/20"
     assert "粉红酒店" in chrome_page.eval("document.querySelector('.ndstg-state-title').textContent")
+    # hard assertion: CH_0010 （第三张纸条） is visible for SC_0012 in rail, frame and meta
+    assert chrome_page.eval("document.querySelector('.ndstg-rail-col[data-scene=SC_0012] .ndstg-rail-top')"
+                            ".textContent") == "SC_0012 · Ch.9–10"
+    assert "Ch.9–10" in chrome_page.eval("document.querySelector('.ndstg-frame-title').textContent")
+    assert "第三张纸条" in chrome_page.eval("document.querySelector('.ndstg-state-meta').textContent")
+    # 132px column cannot overflow: text clips inside the column box
+    narrow = chrome_page.eval("""(() => { const c = document.querySelector('.ndstg-rail-col[data-scene=SC_0012]');
+      const t = c.querySelector('.ndstg-rail-top');
+      return {colW: c.getBoundingClientRect().width, topScroll: t.scrollWidth, topClient: t.clientWidth}; })()""")
+    assert narrow["colW"] >= 130 and narrow["topScroll"] <= narrow["topClient"] + 1
     # shapes: location cards + character pills are rects, rules polygons, characters have discs
     shapes = chrome_page.eval("""
       [...document.querySelectorAll('.ndstg-node')].map((g) => {
@@ -147,9 +157,18 @@ def test_atlas_is_the_ndstg_spacetime_graph(client, chrome_page):
     assert chrome_page.eval("[...document.querySelectorAll('.ndstg-node')]"
                             ".filter((g) => g.style.display !== 'none').length") == 3
     assert chrome_page.eval("document.querySelector('.ndstg-node[data-id=ENT_LIWEIWEI]').style.display") == "none"
+    # state block: scene factual_summary is the main text; the tick line stays one row
     assert chrome_page.eval("document.querySelector('.ndstg-state-summary').textContent") == \
-        "高阳骑车回家途中被逃跑的精神病男人撞翻，对方抓肩警告“到处都是怪物，别相信任何人”，随即被警察当场击毙。"
+        "高阳骑车回家被穿病号服的“精神病人”撞翻，对方抓肩喊“怪物！到处都是怪物！快跑！别相信任何人”，随即被警察一枪击毙；当晚安眠药做梦回四岁夏夜，隔门缝看见爷爷房内粗大鳞手的怪物，翌日爷爷“离世”、遗体缺臂。"
+    assert chrome_page.eval("document.querySelector('.ndstg-state-tick').textContent") == \
+        "Tick 1 · 高阳骑车回家途中被逃跑的精神病男人撞翻，对方抓肩警告“到处都是怪物，别相信任何人”，随即被警察当场击毙。"
     assert chrome_page.eval("document.querySelector('.ndstg-state-title').textContent") == "夜路警告与梦回爷爷房"
+    # rail/frame identify every source chapter (SC_0001 is single-chapter here);
+    # meta also carries the chapter label + its own tick range + unity markers
+    assert chrome_page.eval("document.querySelector('.ndstg-rail-col[data-scene=SC_0001] .ndstg-rail-top')"
+                            ".textContent") == "SC_0001 · Ch.1"
+    meta1 = chrome_page.eval("document.querySelector('.ndstg-state-meta').textContent")
+    assert "Ch.1 穿越" in meta1 and "Ch.1 T1-2" in meta1 and "One place" in meta1 and "Time break" in meta1
     # 高阳 clusters at 夜路 at tick 1 and migrates to 达万广场 at tick 3 (his location_id)
     def dist(a, b):
         return chrome_page.eval(f"""(() => {{ const T = (s) => s.match(/-?[0-9.]+/g).map(Number);
@@ -170,9 +189,43 @@ def test_atlas_is_the_ndstg_spacetime_graph(client, chrome_page):
     info = chrome_page.eval("document.querySelector('.ndstg-state').textContent")
     assert "殡仪馆茶水间摊牌" in info and "傍晚7点" in info and "present" in info
     assert "殡仪馆茶水间" in info and "双重人格" in info
+    # SC_0006 spans Ch.5+Ch.6: meta names both with titles and each chapter's own
+    # range (never the scene range dressed as a chapter range); unity both true here
+    meta6 = chrome_page.eval("document.querySelector('.ndstg-state-meta').textContent")
+    assert "Ch.5–6 身份暴露/灭口" in meta6
+    assert "Ch.5 T9-11" in meta6 and "Ch.6 T12-13" in meta6
+    assert "One place" in meta6 and "Continuous time" in meta6
+    assert chrome_page.eval("document.querySelector('.ndstg-rail-col[data-scene=SC_0006] .ndstg-rail-top')"
+                            ".textContent") == "SC_0006 · Ch.5–6"
+    assert "Ch.5–6" in chrome_page.eval("document.querySelector('.ndstg-frame-title').textContent")
+    # rail column title attribute carries the full chapter label for the 132px column
+    assert chrome_page.eval("document.querySelector('.ndstg-rail-col[data-scene=SC_0012] .ndstg-rail-range')"
+                            ".title") == "Ch.9–10 第二张纸条/第三张纸条 · Scene T19-20"
+    # factual_summary is scene-level: same across ticks 10/11, only the tick row changes
+    summary10 = chrome_page.eval("document.querySelector('.ndstg-state-summary').textContent")
+    tick10 = chrome_page.eval("document.querySelector('.ndstg-state-tick').textContent")
+    assert tick10.startswith("Tick 10 · ")
+    chrome_page.eval("(() => { const r = document.querySelector('.ndstg-range'); r.value = '11'; "
+                     "r.dispatchEvent(new Event('input')); })()")
+    chrome_page.wait_for("document.querySelector('.ndstg-readout').textContent.includes('Tick 11/20')")
+    assert chrome_page.eval("document.querySelector('.ndstg-state-summary').textContent") == summary10
+    tick11 = chrome_page.eval("document.querySelector('.ndstg-state-tick').textContent")
+    assert tick11.startswith("Tick 11 · ") and tick11 != tick10
+    # back inside the scene for the clamp checks below
+    chrome_page.eval("document.querySelector('.ndstg-rail-col[data-scene=SC_0006]').click()")
+    chrome_page.wait_for("document.querySelector('.ndstg-readout').textContent.includes('Tick 10/20')")
     assert chrome_page.eval("[...document.querySelectorAll('.ndstg-part-chip')].map(c => c.dataset.id)") \
         == ["ENT_GAOYANG", "ENT_QINGLING", "ENT_HUANGQI"]
     assert "SC_0006" in chrome_page.eval("document.querySelector('.ndstg-frame-title').textContent")
+    # false unity booleans read as their antonyms, never dropped (SC_0002: su=false, tc=true)
+    chrome_page.eval("document.querySelector('.ndstg-rail-col[data-scene=SC_0002]').click()")
+    chrome_page.wait_for("document.querySelector('.ndstg-readout').textContent.includes('Tick 3/20')")
+    meta2 = chrome_page.eval("document.querySelector('.ndstg-state-meta').textContent")
+    assert "Across places" in meta2 and "Continuous time" in meta2
+    skipped_note = chrome_page.eval("document.querySelector('.ndstg-skipped')?.textContent || ''")
+    assert "source_chapters" in skipped_note      # mismatches noted, not silent
+    chrome_page.eval("document.querySelector('.ndstg-rail-col[data-scene=SC_0006]').click()")
+    chrome_page.wait_for("document.querySelector('.ndstg-readout').textContent.includes('Tick 10/20')")
     assert chrome_page.eval("document.querySelector('.ndstg-rail-col.on').dataset.scene") == "SC_0006"
     assert chrome_page.eval("document.querySelector('.ndstg-rail-col.on .ndstg-rail-head')"
                             ".style.display") == ""

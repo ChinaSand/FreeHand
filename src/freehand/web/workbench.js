@@ -529,6 +529,53 @@
   }
   const ndstgValidRange = (r) => Array.isArray(r) && r.length === 2
     && Number.isFinite(r[0]) && Number.isFinite(r[1]) && r[0] <= r[1];
+  // A scene can span several chapters: scene.source_chapters (numbers) is authoritative;
+  // chapter.scene_ids is only the fallback when source_chapters is absent. The panel
+  // cross-checks both directions and notes mismatches in its skipped list.
+  const ndstgChapterNo = (c) => {
+    const n = Number(String(c?.chapter_id ?? "").replace(/\D/g, ""));
+    return Number.isFinite(n) && n > 0 ? n : NaN;
+  };
+  function ndstgSceneChapters(project, scene) {
+    if (!project || !scene) return [];
+    const byNo = new Map();
+    for (const c of project.chapters || []) {
+      const n = ndstgChapterNo(c);
+      if (Number.isFinite(n) && !byNo.has(n)) byNo.set(n, c);
+    }
+    const src = (scene.source_chapters || [])
+      .map(Number).filter((n) => Number.isFinite(n) && n > 0);
+    if (src.length) return [...new Set(src)].sort((a, b) => a - b)
+      .map((n) => byNo.get(n)).filter(Boolean);
+    return (project.chapters || []).filter((c) => (c.scene_ids || []).includes(scene.scene_id))
+      .sort((a, b) => (ndstgChapterNo(a) || Infinity) - (ndstgChapterNo(b) || Infinity));
+  }
+  // Chapter label for rail/frame/meta: "Ch.5 身份暴露" / "Ch.9–10 第二张纸条/第三张纸条"
+  // (zh: 第5章… / 第9–10章…). Titles stay in the book's Chinese in en mode (no translations
+  // are invented). withTitles=false gives the numbers-only short form for the narrow rail.
+  function ndstgChapterLabel(list, withTitles = true) {
+    const cs = list || [];
+    if (!cs.length) return "";
+    const nums = cs.map(ndstgChapterNo).filter(Number.isFinite);
+    const contiguous = nums.length > 1 && nums.every((n, i) => i === 0 || n === nums[i - 1] + 1);
+    const numPart = contiguous
+      ? tr(`Ch.${nums[0]}–${nums[nums.length - 1]}`, `第${nums[0]}–${nums[nums.length - 1]}章`)
+      : tr(nums.map((n) => `Ch.${n}`).join(", "), nums.map((n) => `第${n}章`).join("、"));
+    if (!withTitles || !nums.length) return numPart;
+    const ts = cs.map((c) => c.title).filter(Boolean).join("/");
+    return ts ? `${numPart} ${ts}` : numPart;
+  }
+  // Spacetime-unity markers from the scene's top-level booleans: true reads as unified,
+  // false reads as its antonym (never silently dropped), missing fields omit the segment.
+  function ndstgSpacetimeLabel(scene) {
+    if (!scene) return "";
+    const parts = [];
+    if (scene.spatially_unified === true) parts.push(tr("One place", "同一地点"));
+    else if (scene.spatially_unified === false) parts.push(tr("Across places", "跨地点"));
+    if (scene.temporally_continuous === true) parts.push(tr("Continuous time", "时间连续"));
+    else if (scene.temporally_continuous === false) parts.push(tr("Time break", "时间断层"));
+    return parts.join(" · ");
+  }
   function ndstgLayout(entities) {
     const pos = new Map(), missing = [];
     for (const e of entities || []) {
@@ -646,11 +693,12 @@
     }
     const pad = 16;
     const x = Math.max(4, x0 - pad), y = Math.max(4, y0 - pad);
-    const chapter = (project.chapters || []).find((c) => (c.scene_ids || []).includes(scene.scene_id)) || null;
+    const sceneChapters = ndstgSceneChapters(project, scene);
     const span = scene.tick_range[1] - scene.tick_range[0];
     const progress = span > 0 ? Math.min(1, Math.max(0, (tick - scene.tick_range[0]) / span)) : 1;
+    // chapter keeps the first source chapter for older callers; chapters lists them all.
     return { x, y, w: Math.min(NDSTG_W2 - 4, x1 + pad) - x, h: Math.min(NDSTG_H2 - 4, y1 + pad) - y,
-      scene, chapter, progress, members };
+      scene, chapter: sceneChapters[0] || null, chapters: sceneChapters, progress, members };
   }
   const panels = {
     async files(body, sid) {
@@ -1339,12 +1387,15 @@
         const col = el("button", "ndstg-rail-col");
         col.type = "button";
         col.dataset.scene = sc.scene_id;
-        const chapter = chapters.find((c) => (c.scene_ids || []).includes(sc.scene_id));
-        const chapId = chapter ? String(chapter.chapter_id ?? "") : "";
-        const chapNo = chapter ? Number(chapId.replace(/\D/g, "")) || chapId : "";
-        col.append(
-          el("span", "ndstg-rail-top", `${sc.scene_id} · ${tr(`Ch.${chapNo}`, `第${chapNo}章`)}`),
-          el("span", "ndstg-rail-range", `T${sc.tick_range[0]}-${sc.tick_range[1]}`),
+        const sceneChs = ndstgSceneChapters(project, sc);
+        const shortLabel = ndstgChapterLabel(sceneChs, false);
+        const fullLabel = ndstgChapterLabel(sceneChs, true);
+        const top = el("span", "ndstg-rail-top",
+          `${sc.scene_id}${shortLabel ? ` · ${shortLabel}` : ""}`);
+        const range = el("span", "ndstg-rail-range", `T${sc.tick_range[0]}-${sc.tick_range[1]}`);
+        if (fullLabel && fullLabel !== shortLabel) range.title =
+          `${fullLabel} · ${tr("Scene", "场景")} T${sc.tick_range[0]}-${sc.tick_range[1]}`;
+        col.append(top, range,
           el("span", "ndstg-rail-title", sc.title || sc.scene_id));
         const locRow = el("span", "ndstg-rail-loc");
         const locEnt = project.entities.find((e) => e.entity_id === sc.primary_location_id);
@@ -1364,8 +1415,9 @@
       const stateTitle = el("h4", "ndstg-state-title");
       const stateMeta = el("p", "ndstg-state-meta");
       const stateSummary = el("p", "ndstg-state-summary");
+      const stateTick = el("p", "ndstg-state-tick");
       const stateParts = el("div", "ndstg-state-parts");
-      stateBlock.append(stateTitle, stateMeta, stateSummary, stateParts);
+      stateBlock.append(stateTitle, stateMeta, stateSummary, stateTick, stateParts);
       // node detail (read-only; never a file preview)
       const detail = el("div", "ndstg-detail"); detail.hidden = true; detail.tabIndex = -1;
       detail.setAttribute("aria-label", tr("Entity details", "实体详情"));
@@ -1497,12 +1549,13 @@
           frameBar.setAttribute("x", box.x + 12); frameBar.setAttribute("y", box.y + 4);
           frameBar.setAttribute("width", Math.max(0, (box.w - 24) * box.progress));
           frameBar.setAttribute("height", 2);
-          const chap = box.chapter ? Number(String(box.chapter.chapter_id).replace(/\D/g, "")) || "" : "";
+          const chapLabel = ndstgChapterLabel(box.chapters?.length ? box.chapters
+            : (box.chapter ? [box.chapter] : []));
           frameTitle.setAttribute("x", box.x + 12);
           frameTitle.setAttribute("y", Math.max(14, box.y - 8));
           const sName = box.scene.title || box.scene.scene_id;
-          frameTitle.textContent = tr(`Focus subgraph · Ch.${chap} ${box.scene.scene_id} · ${sName}`,
-            `焦点子图 · 第${chap}章 ${box.scene.scene_id} · ${sName}`);
+          frameTitle.textContent = tr(`Focus subgraph · ${chapLabel} ${box.scene.scene_id} · ${sName}`,
+            `焦点子图 · ${chapLabel} ${box.scene.scene_id} · ${sName}`);
           frameTick.setAttribute("x", box.x + box.w - 12);
           frameTick.setAttribute("y", Math.max(14, box.y - 8));
           frameTick.textContent = `Tick ${cursor}/${maxTick}`;
@@ -1624,9 +1677,19 @@
         if (sceneNow) {
           const nt = sceneNow.narrative_time || {};
           stateTitle.textContent = sceneNow.title || sceneNow.scene_id;
-          stateMeta.textContent = [nt.expression, nt.time_relation, nt.time_flow,
+          const sceneChs = ndstgSceneChapters(project, sceneNow);
+          const chapLabel = ndstgChapterLabel(sceneChs);
+          // Chapter tick ranges stay chapter-labelled (multi-chapter scenes list each
+          // chapter's own range) so they are never mistaken for the scene's range.
+          const chapRanges = sceneChs.filter((c) => ndstgValidRange(c.tick_range))
+            .map((c) => `${ndstgChapterLabel([c], false)} T${c.tick_range[0]}-${c.tick_range[1]}`).join(" · ");
+          const unity = ndstgSpacetimeLabel(sceneNow);
+          stateMeta.textContent = [chapLabel, chapRanges, unity, nt.expression, nt.time_relation, nt.time_flow,
             `${tr("Primary location", "主地点")}: ${nameOf(sceneNow.primary_location_id)}`]
             .filter(Boolean).join(" · ");
+          // Scene-level factual_summary is the main text; the tick line stays one short row.
+          stateSummary.textContent = sceneNow.factual_summary || "";
+          stateTick.textContent = tickRec?.summary ? `Tick ${cursor} · ${tickRec.summary}` : "";
           stateParts.replaceChildren(...(sceneNow.participant_ids || []).map((pid) => {
             const chip = el("button", "ndstg-part-chip");
             chip.type = "button"; chip.dataset.id = pid;
@@ -1640,9 +1703,10 @@
         } else {
           stateTitle.textContent = "";
           stateMeta.textContent = "";
+          stateSummary.textContent = "";
+          stateTick.textContent = tickRec?.summary ? `Tick ${cursor} · ${tickRec.summary}` : "";
           stateParts.replaceChildren();
         }
-        stateSummary.textContent = tickRec?.summary || "";
         const total = maxTick;
         readout.textContent = [sceneNow?.scene_id || "", `Tick ${cursor}/${total}`]
           .filter(Boolean).join(" · ");
@@ -1670,6 +1734,14 @@
       }
       for (const e of project.entities) for (const st of e.state_timeline || [])
         if (!Number.isFinite(st.tick)) skipped.push(`${e.entity_id}（状态点 tick 无效）`);
+      // scene.source_chapters wins over chapter.scene_ids; note any two-way mismatch.
+      for (const sc of scenes) {
+        const bySource = ndstgSceneChapters(project, sc).map((c) => c.chapter_id);
+        const byIds = chapters.filter((c) => (c.scene_ids || []).includes(sc.scene_id))
+          .map((c) => c.chapter_id);
+        if (JSON.stringify(bySource) !== JSON.stringify(byIds))
+          skipped.push(`${sc.scene_id}（来源章节以 source_chapters 为准：${bySource.join("、") || "无"}）`);
+      }
       body.append(source, controls, graphWrap, legend, rail, stateBlock, detail, listWrap);
       if (skipped.length) graphWrap.after(el("p", "ndstg-skipped",
         tr(`Skipped: ${skipped.join("、")}`, `跳过：${skipped.join("、")}`)));
@@ -3553,8 +3625,8 @@
     else if (adding) modelsView.adding = adding;
   };
   window.freehandWorkbench = { open, render, feedback, editor, ndstgStateAt, ndstgEdgeAt,
-    ndstgSceneAt, ndstgValidRange, ndstgLayout, ndstgVisible,
-    ndstgClusterLayout, ndstgFocusBox, resetModels, selected: () => selected,
+    ndstgSceneAt, ndstgValidRange, ndstgSceneChapters, ndstgChapterLabel, ndstgSpacetimeLabel,
+    ndstgLayout, ndstgVisible, ndstgClusterLayout, ndstgFocusBox, resetModels, selected: () => selected,
     actions: () => sections.map((s) => ({
       label: label(s[0]), detail: settingsTab[s[0]] ? tr("Settings", "设置") : tr("Side panel", "侧边面板"),
       run: () => open(s[0]),

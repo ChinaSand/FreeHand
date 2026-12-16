@@ -275,6 +275,7 @@ def test_shipped_focus_box_contains_members_and_progress(tmp_path):
         singleProg: single?.progress, singleScene: single?.scene.scene_id,
         noScene: W.ndstgFocusBox(d, 99, W.ndstgClusterLayout(d, 99)),
         b20chapter: boxAt(20)?.chapter?.chapter_id,
+        b20chapters: (boxAt(20)?.chapters || []).map((c) => c.chapter_id),
       }));""")
     assert got["b10all"] is True and got["b11all"] is True   # every member p±(hw,hh) inside the box
     assert got["b10prog"] == 0 and got["b11prog"] == 1       # SC_0006 ticks 10-11 (span 1)
@@ -282,7 +283,71 @@ def test_shipped_focus_box_contains_members_and_progress(tmp_path):
     assert got["singleProg"] == 1                            # span===0 branch: complete
     assert got["singleScene"] == "S1"
     assert got["noScene"] is None
-    assert got["b20chapter"] == "CH_0009"
+    assert got["b20chapters"] == ["CH_0009", "CH_0010"]      # all source chapters, not only the first
+    assert got["b20chapter"] == "CH_0009"                    # first chapter kept for old callers
+
+
+def test_shipped_scene_chapters_helper(tmp_path):
+    """ndstgSceneChapters: source_chapters wins, scene_ids is the fallback; labels + unity."""
+    got = run_helpers(tmp_path, """
+      const sceneOf = (id) => d.scenes.find((s) => s.scene_id === id);
+      const ids = (cs) => cs.map((c) => c.chapter_id);
+      const nosrc = {scene_id: 'SC_0008'};                       // no source_chapters -> scene_ids fallback
+      const empty = {scene_id: 'SC_9999', source_chapters: []}; // neither source nor membership
+      const unknown = {scene_id: 'SC_X', source_chapters: [99]}; // number with no chapter object
+      const mixed = {scene_id: 'SC_Y', source_chapters: [3, 2]}; // unsorted input must sort
+      const chs12 = W.ndstgSceneChapters(d, sceneOf('SC_0012'));
+      const chs6 = W.ndstgSceneChapters(d, sceneOf('SC_0006'));
+      const chs3 = W.ndstgSceneChapters(d, sceneOf('SC_0003'));
+      const chs1 = W.ndstgSceneChapters(d, sceneOf('SC_0001'));
+      console.log(JSON.stringify({
+        sc12: ids(chs12), sc6: ids(chs6), sc3: ids(chs3), sc1: ids(chs1),
+        fallback: ids(W.ndstgSceneChapters(d, nosrc)),
+        empty: ids(W.ndstgSceneChapters(d, empty)),
+        unknown: ids(W.ndstgSceneChapters(d, unknown)),
+        mixed: ids(W.ndstgSceneChapters(d, mixed)),
+        nullScene: W.ndstgSceneChapters(d, null),
+        label12full: W.ndstgChapterLabel(chs12), label12short: W.ndstgChapterLabel(chs12, false),
+        label6full: W.ndstgChapterLabel(chs6), label1full: W.ndstgChapterLabel(chs1),
+        label3full: W.ndstgChapterLabel(chs3),
+        labelEmpty: W.ndstgChapterLabel([]),
+        labelNonContig: W.ndstgChapterLabel(W.ndstgSceneChapters(d, {scene_id: 'Z',
+          source_chapters: [2, 4]}), false),
+        labelNoTitle: W.ndstgChapterLabel([{chapter_id: 'CH_0007'}]),
+        unityTT: W.ndstgSpacetimeLabel({spatially_unified: true, temporally_continuous: true}),
+        unityFT: W.ndstgSpacetimeLabel({spatially_unified: false, temporally_continuous: true}),
+        unityTF: W.ndstgSpacetimeLabel({spatially_unified: true, temporally_continuous: false}),
+        unityFF: W.ndstgSpacetimeLabel({spatially_unified: false, temporally_continuous: false}),
+        unityMissing: W.ndstgSpacetimeLabel({}),
+        unityNull: W.ndstgSpacetimeLabel(null),
+        unitySC1: W.ndstgSpacetimeLabel(sceneOf('SC_0001')),
+        unitySC2: W.ndstgSpacetimeLabel(sceneOf('SC_0002')),
+      }));""")
+    # shipped data: source_chapters is authoritative even where scene_ids disagrees
+    assert got["sc12"] == ["CH_0009", "CH_0010"]   # CH_0010 (第三张纸条） must be reachable
+    assert got["sc6"] == ["CH_0005", "CH_0006"]    # CH_0006 not in CH_0005.scene_ids... (source wins)
+    assert got["sc3"] == ["CH_0003", "CH_0004"]    # CH_0004 lists only SC_0004 in scene_ids
+    assert got["sc1"] == ["CH_0001"]
+    assert got["fallback"] == ["CH_0007", "CH_0008"]   # no source_chapters -> scene_ids, sorted
+    assert got["empty"] == [] and got["unknown"] == [] and got["nullScene"] == []
+    assert got["mixed"] == ["CH_0002", "CH_0003"]      # sorted by chapter number
+    # en labels (browser profile lang is en): number + records' Chinese titles, no invented translation
+    assert got["label12full"] == "Ch.9–10 第二张纸条/第三张纸条"
+    assert got["label12short"] == "Ch.9–10"
+    assert got["label6full"] == "Ch.5–6 身份暴露/灭口"
+    assert got["label1full"] == "Ch.1 穿越"
+    assert got["label3full"] == "Ch.3–4 系统出现/囚徒困境"
+    assert got["labelEmpty"] == ""
+    assert got["labelNonContig"] == "Ch.2, Ch.4"       # non-contiguous numbers never collapse to a range
+    assert got["labelNoTitle"] == "Ch.7"               # missing title: number only, no trailing space
+    # three-state unity markers: true / false / missing (top-level booleans only)
+    assert got["unityTT"] == "One place · Continuous time"
+    assert got["unityFT"] == "Across places · Continuous time"
+    assert got["unityTF"] == "One place · Time break"
+    assert got["unityFF"] == "Across places · Time break"
+    assert got["unityMissing"] == "" and got["unityNull"] == ""
+    assert got["unitySC1"] == "One place · Time break"        # SC_0001: su=true, tc=false
+    assert got["unitySC2"] == "Across places · Continuous time"  # SC_0002: su=false, tc=true
 
 
 def test_shipped_cluster_fallbacks_and_rings(tmp_path):
