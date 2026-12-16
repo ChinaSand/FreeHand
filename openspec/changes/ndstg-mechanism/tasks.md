@@ -2,10 +2,10 @@
 
 ## 1. CLI core (src/freehand/ndstg.py + cli.py)
 
-- [x] 1.1 Loader: `.js` window literal (brace-balanced, `+`-concat collapsed), single `.json`, directory manifest + recursive shard merge into one Project dict.
-- [x] 1.2 `validate`: 19-check invariant table (design.md), PASS/WARN/FAIL lines with locators, `--json` one-line, exit 1 on FAIL.
-- [x] 1.3 `eval`: carry-forward slice at `--tick` (default max), faded + per-scene participant consistency, text and `--json`.
-- [x] 1.4 `audit`: chapter scan (person candidates ≥3 hits minus known names, prop hits, rule/event lines), `--chapters DIR[:RANGE]`, always exit 0, read-only.
+- [x] 1.1 Loader: `.js` window literal (recognized-key selection, decoy-proof, `+`-concat collapsed), single `.json`, directory manifest + shard merge (snapshots/hidden/outside-root excluded with notes) into one Project dict.
+- [x] 1.2 `validate`: 21-check invariant table (design.md) with collection normalization and dual-unit counts, PASS only when ran, `--json` one-line, exit 1 on FAIL.
+- [x] 1.3 `eval`: carry-forward slice at `--tick` (default max; out-of-range clean error), faded (+malformed-lifespan note) + per-scene participant consistency (null when no locations), text and `--json`.
+- [x] 1.4 `audit`: chapter scan (person candidates ≥3 hits minus known names, capped with total; prop hits; rule/event lines; strict UTF-8 per-file errors), `--chapters DIR[:RANGE]`; exit 0/1/2 semantics per design, read-only.
 - [x] 1.5 Register `ndstg` subparser group in cli.py mirroring `mcp`; `cmd_ndstg` dispatch. No runtime/ or prompt changes.
 
 ## 2. Workflow files (skill, slash commands, AGENTS.md)

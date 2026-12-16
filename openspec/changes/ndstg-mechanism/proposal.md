@@ -16,14 +16,19 @@ displays the data; nothing validates, slices, or audits it.
 ## What Changes
 
 - **CLI `freehand ndstg`** (`src/freehand/ndstg.py`, stdlib-only, modeled on the
-  `mcp` subparser): `validate <path>` (19 invariant checks, PASS/WARN/FAIL with
-  ids, exit 1 on any FAIL, `--json` single-line), `eval <path> [--tick N]`
+  `mcp` subparser): `validate <path>` (21 invariant checks, PASS/WARN/FAIL/SKIP
+  with ids — PASS only when a check actually ran —, counts in both units
+  (check groups and issue lines), exit 1 on any FAIL, `--json` single-line;
+  shipped data: 16 PASS / 25 WARN / 15 FAIL), `eval <path> [--tick N]`
   (carry-forward slice: current state point, place, faded per entity, plus
-  per-scene participant location consistency), `audit <path> --chapters
-  DIR[:RANGE]` (read-only chapter-text candidates: unnamed frequent names,
-  prop-word hits, rule/event lines with chapter:line; always exit 0).
-- **Loader abstraction**: a `.js` window assignment, a single `.json`, and a
-  project directory (`manifest.json` + recursively merged `shards/*.json`) all
+  per-scene participant location consistency; out-of-range tick is a clean
+  error), `audit <path> --chapters DIR[:RANGE]` (read-only chapter-text
+  candidates: unnamed frequent names, prop-word hits, rule/event lines with
+  chapter:line; exit 0 on success, 1 when auditing is impossible, 2 on usage
+  errors).
+- **Loader abstraction**: a `.js` window assignment (recognized-key selection,
+  decoy-proof), a single `.json`, and a project directory (`manifest.json` +
+  merged `*.json` outside `snapshots/`/hidden dirs, exclusions noted) all
   load into one Project dict; UI is untouched.
 - **Skill** `.freehand/skills/ndstg/SKILL.md` (name `ndstg`): deconstruction
   flow, schema table, known pitfalls, validation loop.

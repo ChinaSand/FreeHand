@@ -63,9 +63,10 @@ When changing `desktop/`, run `python3 ../.github/scripts/npm_audit.py`, `npm ru
 
 - 原文在仓库外（如 `~/projects/example_novel/<书名>/contents/chapterN_content.txt`），图谱数据进仓库。
 - 数据两形态：`src/freehand/web/ndstg-data.js`（演示）或 `ndstg_project/` 目录
-  （manifest.json + registry/ + shards/ + snapshots/）；CLI `freehand ndstg validate|eval|audit <path>` 两者通吃。
+  （manifest.json + registry/ + shards/，snapshots/ 不进合并）；CLI `freehand ndstg validate|eval|audit <path>` 两者通吃。
 - 改数据前必跑 `freehand ndstg validate <path>`；FAIL 不放行，WARN 逐条看。
 - 事实可溯源：每条实体/状态/边须能指到章行号；总结句禁改写原文关键动作。
 - 推测须 hedge（原文两说并存两说都记）；范围外的章细节禁回填进本弧事实。
-- tick 单调连续，禁乱序、增删或改序号语义；参与者须有区间内状态点，地点随场景迁。
+- tick 单调连续，禁乱序、增删或改序号语义；地点随场景迁（场景声明 spatially_unified:false 的跨地点除外）。
+- 参与者无区间内状态点是 WARN 候选（在场未变还是从未在场，人判），不是硬错。
 - 解构/修正流程见 `.freehand/skills/ndstg/SKILL.md`，命令 `/ndstg-deconstruct|fix|verify`。
